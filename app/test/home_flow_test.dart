@@ -3,8 +3,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:haru/home_page.dart';
 
 // 실행: flutter test --dart-define=USE_FAKE_FEED=true
+void phoneView(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1170, 2532);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+}
+
 void main() {
   testWidgets('카드가 목록에 보이고 실시간으로 추가된다', (tester) async {
+    phoneView(tester);
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('마음 돌봄'), findsOneWidget);
@@ -14,6 +21,7 @@ void main() {
   });
 
   testWidgets('카드를 누르면 해당 카테고리 기관 목록이 열린다', (tester) async {
+    phoneView(tester);
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.text('마음 돌봄'));
@@ -25,6 +33,7 @@ void main() {
   });
 
   testWidgets('긴급 버튼을 누르면 109/112 시트가 열린다', (tester) async {
+    phoneView(tester);
     await tester.pumpWidget(const MaterialApp(home: HomePage()));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.text('지금 힘들어요'));

@@ -5,19 +5,27 @@ import 'package:flutter/material.dart';
 import 'chatbot/chatbot_screen.dart';
 import 'data/feed_repository.dart';
 import 'data/growth_repository.dart';
+import 'data/report_repository.dart';
 import 'disguise_page.dart';
 import 'emergency_sheet.dart';
 import 'growth_card.dart';
 import 'models/categories.dart';
 import 'models/feed_card.dart';
 import 'models/feed_merge.dart';
+import 'mood_row.dart';
 import 'resources_page.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, this.repository, this.growthRepository});
+  const HomePage({
+    super.key,
+    this.repository,
+    this.growthRepository,
+    this.reportRepository,
+  });
 
   final FeedRepository? repository;
   final GrowthRepository? growthRepository;
+  final ReportRepository? reportRepository;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -25,6 +33,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   late final FeedRepository _feedRepository;
+  late final ReportRepository _report;
   final List<String> _cats = <String>[];
 
   StreamSubscription<List<FeedCard>>? _feedSubscription;
@@ -35,6 +44,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     _feedRepository = widget.repository ?? createFeedRepository();
+    _report = widget.reportRepository ?? createReportRepository();
     _feedSubscription = _feedRepository.watch().listen(
       (List<FeedCard> cards) {
         if (!mounted) {
@@ -215,6 +225,12 @@ class _HomePageState extends State<HomePage> {
           children: <Widget>[
             GrowthCard(repository: widget.growthRepository),
             const SizedBox(height: 12),
+            MoodRow(
+              onPick: (int mood) {
+                unawaited(_report.sendCheckin(mood));
+              },
+            ),
+            const SizedBox(height: 12),
             Expanded(child: _buildFeedArea(context)),
             const SizedBox(height: 16),
             SizedBox(
@@ -225,7 +241,12 @@ class _HomePageState extends State<HomePage> {
                     MaterialPageRoute<void>(
                       builder: (_) => ChatbotScreen(
                         cats: _cats,
-                        onCrisis: () {},
+                        onCrisis: () {
+                          unawaited(_report.sendCrisisAlert());
+                        },
+                        onMood: (int mood) {
+                          unawaited(_report.sendCheckin(mood));
+                        },
                       ),
                     ),
                   );
