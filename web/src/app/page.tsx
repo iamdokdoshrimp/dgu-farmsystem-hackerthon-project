@@ -407,11 +407,12 @@ export default function Home() {
 
                 {analysis && detected.length > 0 ? (
                   <div className="results-body">
+                    <p className="review-guidance">감지 결과는 상담사의 검토가 필요한 후보입니다. 원문 근거를 확인한 뒤 승인할 항목을 선택해 주세요.</p>
                     {hasPrivacy && <div className="notice caution" role="alert"><CircleAlert /> 일지에 개인정보가 포함되어 있습니다. 저장 전에 확인하세요</div>}
                     {(["candidate", "reference"] as const).map((group) => (
                       detected.some(({ kind }) => kind === group) && (
                         <div className="candidate-group" key={group}>
-                          <h3>{group === "candidate" ? "후보" : "참고"}</h3>
+                          <h3>{group === "candidate" ? "상담사 검토 후보" : "참고 신호"}</h3>
                           <ul className="candidate-list">
                             {detected.map((candidate, index) => candidate.kind === group && (
                               <CandidateRow key={`${candidate.code}-${index}`} candidate={candidate} checked={analysis.selected[index]}

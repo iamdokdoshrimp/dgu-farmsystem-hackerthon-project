@@ -198,6 +198,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .form-error { margin: 0 22px 20px; }
 
 .results-body { display: grid; gap: 17px; padding: 0 22px 20px; }
+.review-guidance { margin: 0; padding: 10px 13px; border-radius: 9px; background: #edf4ef; color: var(--muted); font-size: 13px; }
 .results-body h3 { margin: 0 0 7px; font-size: 13px; font-weight: 750; }
 .candidate-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .candidate-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 12px 14px 12px 20px; border: 0; border-radius: 14px; background: var(--bubble); box-shadow: inset 6px 0 0 var(--bar, var(--line)); }

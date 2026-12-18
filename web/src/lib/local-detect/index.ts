@@ -1,72 +1,95 @@
 import { BASE_LEVEL } from "../../detect/categories";
 import type { Candidate, Code, Evidence, Flag } from "../../detect/types";
 import { dismissesDisclosure } from "./context";
-import { PRIVACY_PATTERNS, RULES, type RuleCode } from "./rules";
-import { normalize, sameParagraph, splitSentences } from "./sentences";
+import { GUARDIAN, mentionContext, sentenceContext } from "./mentions";
+import { ALONE_FOR_DAYS, DEPARTED_AND_ALONE, LEFT_HOME, ORDINARY_DEPARTURE, PRIVACY_PATTERNS, RULES, type RuleCode } from "./rules";
+import { sameParagraph, splitSentences } from "./sentences";
 
 const ABUSE_CODES = new Set<Code>(["PHY", "EMO", "SEX", "NEG", "ABD"]);
 const PEER_ACTION_CODES = new Set<Code>(["PHY", "EMO", "SEX"]);
-const GUARDIAN = /엄마|아빠|어머니|아버지|부모|보호자|할머니|할아버지|삼촌|이모|고모|친척|양육자/u;
-const PEER = /친구|선배|후배|같은반|반아이|동급생|또래|학우/u;
-const TIME_REFERENCE = /(과거|이전에는|예전|작년|재작년|어릴|그때|지난(?:해|달|주))|현재|지금|오늘|요즘|최근/gu;
-const DENIAL = /^(?:(?:을|를)?(?:다는|단|는|은|한|할|하고싶은)?(?:생각|마음|의도|충동|말|사실|경험|적)(?:은|는|이|가|을|를|도)?|(?:지는|진|지|은|는|이|가))?(?:전혀|별로|한번도)?(?:없|않|아니|안했|안한다)/u;
 const CANDIDATE_SCORE = 3;
 const RULE_CODES = Object.keys(RULES) as RuleCode[];
 
-type Hit = { evidence: Evidence; score: number; strong: boolean; flags: Flag[]; pastOnly: boolean };
+type Hit = { evidence: Evidence; score: number; strong: boolean; flags: Flag[]; pastOnly: boolean; countsForMulti?: boolean };
 type Cue = (typeof RULES)[RuleCode]["strong"][number];
+type Mention = ReturnType<typeof mentionContext> & { cue: Cue; points: number };
+type Hits = Map<Code, Map<number, Hit>>;
 
-function matchCues(text: string, cue: Cue, guardian: boolean): RegExpExecArray[] {
-  if (cue.requiresGuardian && !guardian) return [];
+function matchCues({ text, scopes }: ReturnType<typeof sentenceContext>, cue: Cue): RegExpExecArray[] {
   return Array.from(text.matchAll(new RegExp(cue.pattern.source, "gu"))).filter((match) => {
+    if (!cue.exclude) return true;
     const start = match.index;
-    const vicinity = text.slice(Math.max(0, start - 14), start + match[0].length + 7);
-    return !cue.exclude?.test(vicinity);
+    const end = start + match[0].length;
+    const lowerBound = scopes.find((scope) => start < scope.end)?.start ?? 0;
+    const upperBound = scopes.find((scope) => end <= scope.end)?.end ?? text.length;
+    return !cue.exclude.test(text.slice(Math.max(lowerBound, start - 14), Math.min(upperBound, end + 12)));
   });
 }
 
-function addHit(results: Map<Code, Hit[]>, code: Code, hit: Hit) {
-  const hits = results.get(code) ?? [];
-  const previous = hits.at(-1);
-  if (previous?.evidence.start === hit.evidence.start) {
+function addHit(results: Hits, code: Code, hit: Hit) {
+  const hits = results.get(code) ?? new Map<number, Hit>();
+  const previous = hits.get(hit.evidence.start);
+  if (previous) {
     previous.score = Math.max(previous.score, hit.score);
     previous.strong ||= hit.strong;
     previous.pastOnly &&= hit.pastOnly;
+    previous.countsForMulti ||= hit.countsForMulti;
     previous.flags = [...new Set([...previous.flags, ...hit.flags])];
     return;
   }
-  hits.push(hit);
+  hits.set(hit.evidence.start, hit);
   results.set(code, hits);
 }
 
-function collectCandidates(results: Map<Code, Hit[]>): Candidate[] {
-  const candidates: Candidate[] = [];
+function mentionScore(code: Code, mentions: Mention[]): number {
+  const cues = new Map(mentions.map(({ cue, points }) => [cue, points]));
+  const actorBonus = mentions.some(({ cue, role }) => cue.actorBonus !== false &&
+    ((ABUSE_CODES.has(code) && role === "guardian") || (code === "BUL" && role === "peer"))) ? 2 : 0;
+  return [...cues.values()].reduce((score, points) => score + points, actorBonus);
+}
 
-  for (const [code, hits] of results) {
+function affirmativeContext(context: ReturnType<typeof sentenceContext>, phrase: RegExp, voice?: "active") {
+  const match = phrase.exec(context.text);
+  if (!match) return;
+  const mention = mentionContext(context, match.index, match.index + match[0].length, voice);
+  return !mention.denied && !mention.thirdParty ? mention : undefined;
+}
+
+function collectCandidates(results: Hits): Candidate[] {
+  const candidates: Candidate[] = [];
+  const multiSources: Hit[][] = [];
+
+  for (const [code, byPosition] of results) {
+    const hits = [...byPosition.values()].sort((first, second) => first.evidence.start - second.evidence.start);
     const score = hits.reduce((highest, hit) => Math.max(highest, hit.score), 0);
     const strong = hits.some((hit) => hit.strong);
     const pastOnly = hits.every((hit) => hit.pastOnly);
     const base = BASE_LEVEL[code];
     const level = (base === 0 ? 0 : Math.max(1, base - Number(pastOnly) - Number(!strong))) as Candidate["level"];
-    candidates.push({
+    const candidate: Candidate = {
       code,
       kind: score >= CANDIDATE_SCORE ? "candidate" : "reference",
       level,
       score,
       flags: [...new Set(hits.flatMap((hit) => hit.flags))],
       evidence: hits.map((hit) => hit.evidence),
-    });
+    };
+    candidates.push(candidate);
+    const qualifying = hits.filter((hit) => hit.countsForMulti);
+    if (ABUSE_CODES.has(code) && candidate.kind === "candidate" && qualifying.length) {
+      multiSources.push(qualifying);
+    }
   }
 
-  const abuse = candidates.filter(({ code, kind }) => ABUSE_CODES.has(code) && kind === "candidate");
-  if (abuse.length >= 2) {
-    const evidence = new Map(abuse.flatMap((candidate) => candidate.evidence.map((range) => [range.start, range] as const)));
+  if (multiSources.length >= 2) {
+    const hits = multiSources.flat();
+    const evidence = new Map(hits.map(({ evidence }) => [evidence.start, evidence] as const));
     candidates.push({
       code: "MUL",
       kind: "candidate",
       level: BASE_LEVEL.MUL,
-      score: Math.max(...abuse.map(({ score }) => score)),
-      flags: [...new Set(abuse.flatMap(({ flags }) => flags))],
+      score: hits.reduce((highest, hit) => Math.max(highest, hit.score), 0),
+      flags: [...new Set(hits.flatMap(({ flags }) => flags))],
       evidence: [...evidence.values()].sort((first, second) => first.start - second.start),
     });
   }
@@ -75,15 +98,16 @@ function collectCandidates(results: Map<Code, Hit[]>): Candidate[] {
 }
 
 export function detect(note: string): Candidate[] {
-  const results = new Map<Code, Hit[]>();
+  const results: Hits = new Map();
   const sentences = splitSentences(note);
+  const contexts = sentences.map(({ text }) => sentenceContext(text));
   const abuseStarts = new Set<number>();
 
   for (const [index, evidence] of sentences.entries()) {
-    const text = normalize(evidence.text);
+    const context = contexts[index];
+    const { text } = context;
     const guardian = GUARDIAN.test(text);
-    const peer = PEER.test(text);
-    const times = Array.from(text.matchAll(TIME_REFERENCE));
+    const byCode = new Map<Code, Mention[]>();
 
     if (PRIVACY_PATTERNS.some((pattern) => pattern.test(evidence.text))) {
       addHit(results, "PRV", { evidence, score: CANDIDATE_SCORE, strong: true, flags: [], pastOnly: false });
@@ -91,42 +115,64 @@ export function detect(note: string): Candidate[] {
 
     for (const code of RULE_CODES) {
       const rule = RULES[code];
-      const strong = rule.strong.map((cue) => matchCues(text, cue, guardian)).filter((matches) => matches.length > 0);
-      const weak = rule.weak.map((cue) => matchCues(text, cue, guardian)).filter((matches) => matches.length > 0);
-      if (strong.length === 0 && weak.length === 0) continue;
+      for (const [cues, points] of [[rule.strong, CANDIDATE_SCORE], [rule.weak, 1]] as const) {
+        for (const cue of cues) {
+          for (const match of matchCues(context, cue)) {
+            const mention = mentionContext(context, match.index, match.index + match[0].length, cue.voice);
+            if (code === "ABD") mention.role ??= mention.associate;
+            if (code === "CRI" && mention.subject && mention.subject !== "child") mention.thirdParty = true;
+            const resultCode = PEER_ACTION_CODES.has(code) && mention.role === "peer" && !mention.thirdParty ? "BUL" : code;
+            const existing = byCode.get(resultCode) ?? [];
+            existing.push({ ...mention, cue, points });
+            byCode.set(resultCode, existing);
+          }
+        }
+      }
+    }
 
-      const abuse = ABUSE_CODES.has(code);
-      const rerouteToPeer = peer && !guardian && PEER_ACTION_CODES.has(code);
-      const resultCode = rerouteToPeer ? "BUL" : code;
-      const actorBonus = (abuse && guardian) || (code === "BUL" && peer) ? 2 : 0;
+    for (const [code, mentions] of byCode) {
+      const personal = mentions.filter((mention) => !mention.thirdParty);
+      const scoreable = code === "CRI" || !personal.length ? mentions : personal;
+      const rawScore = mentionScore(code, scoreable);
+      const score = personal.length || code === "CRI" ? rawScore : Math.min(2, rawScore);
+      const affirmative = personal.filter((mention) => !mention.denied);
+      const countsForMulti = ABUSE_CODES.has(code) && mentionScore(code, affirmative) >= CANDIDATE_SCORE;
       const flags: Flag[] = [];
-      const mentions = [...strong, ...weak].flat().map((match) => {
-        const end = match.index + match[0].length;
-        const following = text.slice(end, end + 30);
-        const time = times.findLast((marker) => marker.index <= match.index);
-        return { denied: DENIAL.test(following), past: Boolean(time?.[1]) };
-      });
       const past = mentions.some((mention) => mention.past);
       if (mentions.some((mention) => mention.denied)) flags.push("NEGATED");
       if (past) flags.push("PAST");
-      if (abuse && !guardian && !rerouteToPeer) flags.push("UNKNOWN_ACTOR");
-
-      const score = strong.length * CANDIDATE_SCORE + weak.length + actorBonus;
-      if (abuse && !rerouteToPeer && score >= CANDIDATE_SCORE && mentions.some((mention) => !mention.denied)) {
-        abuseStarts.add(evidence.start);
+      if (mentions.some(({ thirdParty, role }) => thirdParty || (ABUSE_CODES.has(code) && (!role || role === "child")))) {
+        flags.push("UNKNOWN_ACTOR");
       }
-      addHit(results, resultCode, {
+
+      if (countsForMulti) abuseStarts.add(evidence.start);
+      addHit(results, code, {
         evidence,
         score,
-        strong: strong.length > 0,
+        strong: scoreable.some(({ points }) => points >= CANDIDATE_SCORE),
         flags,
-        pastOnly: past && mentions.every((mention) => mention.past || mention.denied),
+        pastOnly: past && (personal.length ? personal : mentions).every((mention) => mention.past || mention.denied),
+        countsForMulti,
       });
+    }
+
+    const previous = sentences[index - 1];
+    const prior = contexts[index - 1];
+    const nearbyDeparture = previous && sameParagraph(note, previous, evidence) && !ORDINARY_DEPARTURE.test(prior.text)
+      ? affirmativeContext(prior, LEFT_HOME, "active") : undefined;
+    const sameSentence = affirmativeContext(context, DEPARTED_AND_ALONE, "active");
+    const adjacent = nearbyDeparture?.role === "guardian" ? affirmativeContext(context, ALONE_FOR_DAYS) : undefined;
+    if ((sameSentence?.role === "guardian" || adjacent) && !ORDINARY_DEPARTURE.test(text)) {
+      const pastOnly = sameSentence?.role === "guardian" ? sameSentence.past : Boolean(adjacent?.past || nearbyDeparture?.past);
+      const details = { score: CANDIDATE_SCORE, strong: true, flags: pastOnly ? ["PAST" as const] : [], pastOnly, countsForMulti: true };
+      addHit(results, "ABD", { ...details, evidence });
+      if (adjacent) addHit(results, "ABD", { ...details, evidence: previous });
+      abuseStarts.add(evidence.start);
     }
 
     if (guardian && dismissesDisclosure(text) && sentences.slice(Math.max(0, index - 2), index + 1)
       .some((nearby) => abuseStarts.has(nearby.start) && sameParagraph(note, nearby, evidence))) {
-      addHit(results, "EMO", { evidence, score: CANDIDATE_SCORE, strong: true, flags: [], pastOnly: false });
+      addHit(results, "EMO", { evidence, score: CANDIDATE_SCORE, strong: true, flags: [], pastOnly: false, countsForMulti: true });
     }
   }
 

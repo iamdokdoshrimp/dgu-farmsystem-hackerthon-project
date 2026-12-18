@@ -34,6 +34,7 @@ for (const { id, expected, candidates } of outcomes.filter((item) => key(item.ex
 }
 
 const findCase = (id: number) => outcomes.find((item) => item.id === id);
+assert.equal(exact, outcomes.length, "기존 더미 평가의 기대 후보를 유지해야 합니다.");
 assert(outcomes.filter(({ kind }) => kind === "direct").every(({ expected, candidates }) => key(expected) === key(candidates)));
 assert([7, 18, 19, 22, 23].every((id) => findCase(id)?.candidates.includes("CRI")));
 assert([25, 26].every((id) => key(findCase(id)?.candidates ?? []) === "BUL"));
@@ -128,3 +129,55 @@ const separateParagraph = `${contactCase[0]}\r\n\r\n${contactCase[2]} ${contactC
 assert(!detect(separateParagraph).some(({ code }) => code === "EMO"));
 assert.deepEqual(findSupportingContext(separateParagraph, detect(separateParagraph)), []);
 console.log("추가 복합 일지 2건의 기대 후보와 전체 10문장 표시, 관련 문맥 분리, 과거·부정 동시 표시, 일상 대조군 검증 통과");
+
+const additionalCases: { note: string; expected: Code[] }[] = [
+  { note: "보호자가 벌이라며 아이 몸에 손을 댔다고 함.", expected: ["PHY"] },
+  { note: "양육자가 여러 사람 앞에서 아이에게 네가 문제라고 말했다고 함.", expected: ["EMO"] },
+  { note: "아동이 몸을 피했는데도 친척이 신체 접촉을 반복했다고 함.", expected: ["SEX"] },
+  { note: "사흘째 식사도 못 먹었다고 답함.", expected: ["NEG"] },
+  { note: "보호자가 집을 떠났다. 아동은 사흘 내내 홀로 남았다고 함.", expected: ["ABD"] },
+  { note: "영영 깨어나지 않았으면 좋겠다고 표현함.", expected: ["CRI"] },
+  { note: "동급생들이 모둠에서 매번 아동을 빼고 정했다고 함.", expected: ["BUL"] },
+  { note: "보호자가 등을 때려 아팠다고 했고, 반복해서 네가 문제라고 말했다고 함.", expected: ["PHY", "EMO", "MUL"] },
+  { note: "아버지는 옆에 있었고 같은 반 친구가 아이를 밀쳤다고 말함.", expected: ["BUL"] },
+  { note: "보호자에게 집에서 맞았고, 친구가 쉬는 시간에 어깨를 세게 밀어 넘어졌다고 함.", expected: ["BUL", "PHY"] },
+];
+for (const [index, { note, expected }] of additionalCases.entries()) {
+  const found = detect(note);
+  assert.equal(key(found.filter(({ kind }) => kind === "candidate").map(({ code }) => code)), key(expected), `추가 사례 ${index + 1}`);
+  for (const { evidence } of found) {
+    for (const { start, end, text } of evidence) assert.equal(note.slice(start, end), text);
+  }
+}
+assert.equal(detect(additionalCases[4].note).find(({ code }) => code === "ABD")?.evidence.length, 2);
+assert(!detect(additionalCases[4].note.replace(". ", ".\n\n")).some(({ code }) => code === "ABD"));
+assert(!detect("보호자가 집을 나갔다는 사실은 없다고 함. 아동은 사흘째 홀로 지냈다고 말함.").some(({ code }) => code === "ABD"));
+assert(!detect("아동이 보호자에게 편지를 남기고 집을 떠났다고 함. 아동은 사흘째 홀로 지냈다고 말함.").some(({ code }) => code === "ABD"));
+
+const additionalEveryday = [
+  "친구가 운동장에서 축구공을 발로 찼다고 함.",
+  "선생님이 검진을 하며 아동의 몸을 만졌다고 기록함.",
+  "아이가 엄마에게 받은 생일 선물은 비밀로 하래서 포장했다고 함.",
+  "아동은 산책하러 집을 나갈 시간이라 준비물을 챙겼다고 함.",
+  "반 친구를 반갑게 맞아 줬다고 표현함.",
+  "새 운동복이 몸에 맞는 옷이라 선택했다고 함.",
+  "부모가 잠깐 외출해 아동이 잠시 혼자 기다렸다고 함.",
+];
+for (const [index, note] of additionalEveryday.entries()) {
+  assert.equal(key(detect(note).filter(({ kind }) => kind === "candidate").map(({ code }) => code)), "", `일상 대조 ${index + 1}`);
+}
+for (const note of ["아동이 동급생이 보호자에게 맞은 걸 봤다고 말함.", "아버지가 아동의 친구를 밀쳤다고 전함."]) {
+  const found = detect(note);
+  assert.equal(found.find(({ code }) => code === "PHY")?.kind, "reference");
+  assert(found.find(({ code }) => code === "PHY")?.flags.includes("UNKNOWN_ACTOR"));
+  assert(!found.some(({ code }) => code === "BUL" || code === "MUL"));
+}
+const deniedAndCurrent = detect("보호자는 아이를 때린 적이 없다고 답함. 아동은 요즘 집에 돌아가기 무섭다고 함.");
+assert(deniedAndCurrent.find(({ code }) => code === "PHY")?.flags.includes("NEGATED"));
+assert(!deniedAndCurrent.some(({ code }) => code === "MUL"));
+const prefixDenial = detect("엄마는 안 때렸다고 했으며 친구는 숙제를 끝내지 못했다고 함.");
+assert(prefixDenial.find(({ code }) => code === "PHY")?.flags.includes("NEGATED"));
+const pastAndCurrent = detect("3년 전에는 여러 번 맞았으나 지금도 보호자가 때린다고 함.");
+assert(pastAndCurrent.find(({ code }) => code === "PHY")?.flags.includes("PAST"));
+assert.equal(pastAndCurrent.find(({ code }) => code === "PHY")?.level, 3);
+console.log(`추가 더미 ${additionalCases.length}건의 범주와 원문 범위, 일상 대조 ${additionalEveryday.length}건, 제3자·부정·과거·중복 판단 검증 통과`);
