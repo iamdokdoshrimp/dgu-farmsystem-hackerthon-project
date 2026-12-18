@@ -53,10 +53,14 @@ export function subscribeCheckins(clientId: string, cb: (items: CheckinDoc[]) =>
 const liveRequests = () => import("./api/requests");
 
 /** 앱의 "선생님께 하고 싶은 말". 데모 모드에서는 앱이 없으므로 항상 비어 있다. */
-export function subscribeRequests(clientId: string, cb: (items: RequestDoc[]) => void): () => void {
+export function subscribeRequests(
+  clientId: string,
+  cb: (items: RequestDoc[]) => void,
+  onError?: () => void,
+): () => void {
   if (!isLive) {
     cb([]);
     return () => {};
   }
-  return lazySubscribe(liveRequests, (api) => api.subscribeRequests(clientId, cb));
+  return lazySubscribe(liveRequests, (api) => api.subscribeRequests(clientId, cb, onError));
 }

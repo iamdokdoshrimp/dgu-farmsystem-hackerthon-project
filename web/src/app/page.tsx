@@ -3,7 +3,7 @@
 import {
   Activity,
   BellRing,
-  CheckCircle2,
+  ChevronDown,
   ChevronRight,
   CircleAlert,
   ClipboardList,
@@ -23,6 +23,7 @@ import type { AlertDoc, Candidate, Cat, CheckinDoc, Flag, SessionDoc } from "@/d
 import { approveSession, isLive, saveSession, subscribeAlerts, subscribeCheckins, subscribeRequests, subscribeSessions } from "@/lib/data-source";
 import { REQUEST_LABEL, type RequestDoc } from "@/lib/api/requests";
 import { detect } from "@/lib/local-detect";
+import { HaruFace } from "./haru-face";
 import { findSupportingContext } from "@/lib/local-detect/context";
 
 const CLIENT_ID = "demo-child-01";
@@ -40,7 +41,7 @@ const NAVIGATION = [
 
 const PAGE_HEADING: Record<string, { title: string; description: string }> = {
   journal: { title: "상담 일지", description: "상담 내용을 입력하고, 확인이 필요한 신호를 검토해 보세요." },
-  history: { title: "최근 일지", description: "승인한 일지의 감지 결과입니다. 일지 원문은 서버에 저장되지 않아요." },
+  history: { title: "최근 일지", description: "일지를 누르면 감지 결과와 앱으로 보낸 카드를 볼 수 있어요. 원문은 서버에 저장되지 않아요." },
   checkins: { title: "기분 체크인", description: "피상담자가 앱에서 남긴 기분과, 선생님께 고른 말입니다. 최근 20건까지 보여요." },
 };
 
@@ -52,11 +53,11 @@ const FLAG_LABEL: Record<Flag, string> = {
 };
 
 const MOODS = [
-  { emoji: "😢", label: "매우 힘들어요" },
-  { emoji: "🙁", label: "조금 힘들어요" },
-  { emoji: "😐", label: "보통이에요" },
-  { emoji: "🙂", label: "조금 좋아요" },
-  { emoji: "😊", label: "매우 좋아요" },
+  { label: "매우 힘들어요" },
+  { label: "조금 힘들어요" },
+  { label: "보통이에요" },
+  { label: "조금 좋아요" },
+  { label: "매우 좋아요" },
 ];
 
 const dateTime = new Intl.DateTimeFormat("ko-KR", {
@@ -159,6 +160,63 @@ function CandidateRow({ candidate, checked, disabled, onToggle }: {
   );
 }
 
+/** 승인한 코드를 앱 카테고리로 합쳐 "앱으로 간 카드"를 다시 계산한다(승인할 때와 같은 규칙). */
+function sentCards(approved: SessionDoc["approved"]) {
+  const merged = new Map<Cat, number>();
+  for (const { code, level } of approved) {
+    const cat = APP_CATEGORY[code];
+    if (cat) merged.set(cat, Math.max(merged.get(cat) ?? 0, level));
+  }
+  return [...merged.entries()].map(([cat, level]) => ({ cat, level }));
+}
+
+function SessionDetail({ session }: { session: SessionDoc }) {
+  const approvedCodes = new Set(session.approved.map(({ code }) => code));
+  const cards = sentCards(session.approved);
+  const hasNote = session.note.trim().length > 0;
+
+  return (
+    <div className="session-detail">
+      <section>
+        <h3>감지 결과</h3>
+        {session.detected.length ? (
+          <ul className="detail-list">
+            {session.detected.map(({ code, kind, level, score, flags }, index) => (
+              <li key={`${code}-${index}`}>
+                <strong>{CODE_LABEL[code]}</strong>
+                <span className={`badge level-${level}`}>{LEVEL_LABEL[level]}</span>
+                <span className="score">{score}점</span>
+                <span className="badge flag">{kind === "candidate" ? "후보" : "참고"}</span>
+                {flags.map((flag) => <span className="badge flag" key={flag}>{FLAG_LABEL[flag]}</span>)}
+                {approvedCodes.has(code) && <span className="badge approved-badge">승인</span>}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="muted">감지된 항목이 없어요.</p>}
+      </section>
+
+      <section>
+        <h3>앱으로 보낸 카드</h3>
+        {session.status !== "approved" ? <p className="muted">아직 승인하지 않았어요.</p>
+          : cards.length ? (
+            <ul className="detail-list">
+              {cards.map(({ cat, level }) => (
+                <li key={cat}><strong>{CAT_LABEL[cat]}</strong><span className={`badge level-${level}`}>{LEVEL_LABEL[level]}</span></li>
+              ))}
+            </ul>
+          ) : <p className="muted">앱에 보낼 안내 카드가 없는 일지예요.</p>}
+      </section>
+
+      {hasNote ? (
+        <EvidenceText note={session.note} detected={session.detected} />
+      ) : (
+        <p className="notice caution note-missing"><LockKeyhole /> 일지 원문은 서버에 저장하지 않아서, 이 일지를 작성한 브라우저에서 새로고침하기 전까지만 볼 수 있어요.</p>
+      )}
+      {hasNote && <details className="full-note"><summary>일지 원문 전체 보기</summary><p>{session.note}</p></details>}
+    </div>
+  );
+}
+
 function RecentSessions({ sessions }: { sessions: SessionDoc[] }) {
   return (
     <section className="panel" id="history" aria-labelledby="history-heading">
@@ -172,26 +230,37 @@ function RecentSessions({ sessions }: { sessions: SessionDoc[] }) {
             const preview = Array.from(session.note.trim());
             return (
               <li key={session.id}>
-                <div className="history-meta">
-                  <Timestamp value={session.createdAt} />
-                  <span className={`badge ${session.status === "approved" ? "approved-badge" : "flag"}`}>
-                    {session.status === "approved" ? "승인됨" : "대기"}
-                  </span>
-                </div>
-                <p>{preview.length ? <>{preview.slice(0, 30).join("")}{preview.length > 30 && "…"}</> : "원문은 서버에 저장하지 않아요"}</p>
-                <div className="badge-list">
-                  {session.approved.map(({ code }, index) => <span className="badge code-badge" key={`${code}-${index}`}>{CODE_LABEL[code]}</span>)}
-                </div>
+                <details className="history-item">
+                  <summary>
+                    <div className="history-meta">
+                      <Timestamp value={session.createdAt} />
+                      <span className={`badge ${session.status === "approved" ? "approved-badge" : "flag"}`}>
+                        {session.status === "approved" ? "승인됨" : "대기"}
+                      </span>
+                    </div>
+                    <p>{preview.length ? <>{preview.slice(0, 30).join("")}{preview.length > 30 && "…"}</> : "원문은 서버에 저장하지 않아요"}</p>
+                    <div className="badge-list">
+                      {session.approved.map(({ code }, index) => <span className="badge code-badge" key={`${code}-${index}`}>{CODE_LABEL[code]}</span>)}
+                    </div>
+                    <ChevronDown className="history-chevron" aria-hidden="true" />
+                  </summary>
+                  <SessionDetail session={session} />
+                </details>
               </li>
             );
           })}
         </ol>
-      ) : <p className="empty-text">아직 기록이 없어요</p>}
+      ) : (
+        <div className="empty-text with-character">
+          <Image src="/characters/seed_smile.png" alt="" width={64} height={64} />
+          <span>아직 기록이 없어요</span>
+        </div>
+      )}
     </section>
   );
 }
 
-function RequestPanel({ requests }: { requests: RequestDoc[] }) {
+function RequestPanel({ requests, failed }: { requests: RequestDoc[]; failed: boolean }) {
   return (
     <section className="panel" id="requests" aria-labelledby="requests-heading">
       <div className="panel-heading">
@@ -207,6 +276,8 @@ function RequestPanel({ requests }: { requests: RequestDoc[] }) {
             </li>
           ))}
         </ol>
+      ) : failed ? (
+        <p className="empty-text" role="alert">받은 말을 불러오지 못했어요. Firebase 규칙에서 requests 읽기 권한을 확인해 주세요.</p>
       ) : <p className="empty-text">아직 받은 말이 없어요.</p>}
     </section>
   );
@@ -225,13 +296,18 @@ function CheckinPanel({ checkins }: { checkins: CheckinDoc[] }) {
             const entry = MOODS[mood - 1];
             return (
               <li key={id}>
-                <span className="mood" aria-hidden="true">{entry?.emoji ?? "—"}</span>
+                <span className="mood">{entry ? <HaruFace mood={mood} size={34} /> : "—"}</span>
                 <div><strong>{entry?.label ?? "기분 미확인"}</strong><Timestamp value={createdAt} /></div>
               </li>
             );
           })}
         </ol>
-      ) : <p className="empty-text">아직 기분 기록이 없어요.</p>}
+      ) : (
+        <div className="empty-text with-character">
+          <Image src="/characters/sprout_smile.png" alt="" width={64} height={64} />
+          <span>아직 기분 기록이 없어요.</span>
+        </div>
+      )}
     </section>
   );
 }
@@ -246,6 +322,7 @@ export default function Home() {
   const [alerts, setAlerts] = useState<AlertDoc[]>([]);
   const [checkins, setCheckins] = useState<CheckinDoc[]>([]);
   const [requests, setRequests] = useState<RequestDoc[]>([]);
+  const [requestsFailed, setRequestsFailed] = useState(false);
   const [activeSection, setActiveSection] = useState("journal");
   const noteInput = useRef<HTMLTextAreaElement>(null);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
@@ -255,7 +332,7 @@ export default function Home() {
       subscribeSessions(CLIENT_ID, (items) => setSessions(items.toSorted((a, b) => b.createdAt - a.createdAt))),
       subscribeAlerts((items) => setAlerts(items.filter(({ clientId, handled }) => clientId === CLIENT_ID && !handled)
         .sort((a, b) => b.createdAt - a.createdAt))),
-      subscribeRequests(CLIENT_ID, setRequests),
+      subscribeRequests(CLIENT_ID, (items) => { setRequestsFailed(false); setRequests(items); }, () => setRequestsFailed(true)),
       subscribeCheckins(CLIENT_ID, (items) => setCheckins(items.toSorted((a, b) => b.createdAt - a.createdAt).slice(0, 20))),
     ];
     const updateNavigation = () => {
@@ -435,7 +512,7 @@ export default function Home() {
 
                     {cats !== null && (
                       <div className="success" role="status">
-                        <CheckCircle2 />
+                        <Image src="/characters/flower_happy.png" alt="" width={44} height={44} />
                         <div>
                           <strong>{cats.length ? (isLive ? "앱으로 보냈습니다" : "앱 전송을 시뮬레이션했습니다") : "일지를 승인했습니다"}</strong>
                           <p>{cats.length ? cats.map(({ cat }) => CAT_LABEL[cat]).join(", ") : "앱에 보낼 안내 카드가 없어요."}</p>
@@ -468,7 +545,7 @@ export default function Home() {
             </aside>
             </>}
             {activeSection === "history" && <RecentSessions sessions={sessions} />}
-            {activeSection === "checkins" && <><CheckinPanel checkins={checkins} /><RequestPanel requests={requests} /></>}
+            {activeSection === "checkins" && <><CheckinPanel checkins={checkins} /><RequestPanel requests={requests} failed={requestsFailed} /></>}
           </div>
         </main>
       </div>
