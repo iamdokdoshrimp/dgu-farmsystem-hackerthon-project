@@ -8,7 +8,6 @@ import {
   CircleAlert,
   ClipboardList,
   FileText,
-  HeartHandshake,
   History,
   LockKeyhole,
   ScanText,
@@ -17,6 +16,7 @@ import {
   TriangleAlert,
   UserRound,
 } from "lucide-react";
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { APP_CATEGORY, CAT_LABEL, CODE_LABEL } from "@/detect/categories";
 import type { AlertDoc, Candidate, Cat, CheckinDoc, Flag, SessionDoc } from "@/detect/types";
@@ -127,7 +127,7 @@ function CandidateRow({ candidate, checked, disabled, onToggle }: {
   const { code, kind, level, score, flags, evidence } = candidate;
 
   return (
-    <li className={`candidate-row ${kind === "reference" ? "reference-row" : ""}`}>
+    <li className={`candidate-row row-level-${level} ${kind === "reference" ? "reference-row" : ""}`}>
       <label className="candidate-select">
         <input type="checkbox" checked={checked} disabled={disabled} onChange={onToggle} />
         <span>{CODE_LABEL[code]}</span>
@@ -277,7 +277,7 @@ export default function Home() {
     <div className="workspace">
       <aside className="sidebar">
         <a className="brand" href="#journal">
-          <span className="brand-icon"><HeartHandshake /></span>
+          <span className="brand-icon"><Image src="/characters/sprout_smile.png" alt="" width={36} height={36} priority /></span>
           <span><strong>마음이음</strong><small>상담사 워크스페이스</small></span>
         </a>
         <nav className="navigation" aria-label="작업 공간">
