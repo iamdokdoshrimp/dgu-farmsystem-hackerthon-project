@@ -41,7 +41,7 @@ const NAVIGATION = [
 
 const PAGE_HEADING: Record<string, { title: string; description: string }> = {
   journal: { title: "상담 일지", description: "상담 내용을 입력하고, 확인이 필요한 신호를 검토해 보세요." },
-  history: { title: "최근 일지", description: "일지를 누르면 감지 결과와 앱으로 보낸 카드를 볼 수 있어요. 원문은 서버에 저장되지 않아요." },
+  history: { title: "최근 일지", description: "일지를 누르면 감지 결과와 앱으로 보낸 카드를 볼 수 있어요. 원문도 함께 저장돼 있어요." },
   checkins: { title: "기분 체크인", description: "피상담자가 앱에서 남긴 기분과, 선생님께 고른 말입니다. 최근 20건까지 보여요." },
 };
 
@@ -210,7 +210,7 @@ function SessionDetail({ session }: { session: SessionDoc }) {
       {hasNote ? (
         <EvidenceText note={session.note} detected={session.detected} />
       ) : (
-        <p className="notice caution note-missing"><LockKeyhole /> 일지 원문은 서버에 저장하지 않아서, 이 일지를 작성한 브라우저에서 새로고침하기 전까지만 볼 수 있어요.</p>
+        <p className="notice caution note-missing"><LockKeyhole /> 이 일지는 원문을 저장하기 전에 만들어져서 원문이 없어요.</p>
       )}
       {hasNote && <details className="full-note"><summary>일지 원문 전체 보기</summary><p>{session.note}</p></details>}
     </div>
@@ -238,7 +238,7 @@ function RecentSessions({ sessions }: { sessions: SessionDoc[] }) {
                         {session.status === "approved" ? "승인됨" : "대기"}
                       </span>
                     </div>
-                    <p>{preview.length ? <>{preview.slice(0, 30).join("")}{preview.length > 30 && "…"}</> : "원문은 서버에 저장하지 않아요"}</p>
+                    <p>{preview.length ? <>{preview.slice(0, 30).join("")}{preview.length > 30 && "…"}</> : "(원문 없음)"}</p>
                     <div className="badge-list">
                       {session.approved.map(({ code }, index) => <span className="badge code-badge" key={`${code}-${index}`}>{CODE_LABEL[code]}</span>)}
                     </div>
