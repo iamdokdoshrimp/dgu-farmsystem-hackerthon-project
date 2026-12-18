@@ -42,12 +42,6 @@ Future<int> _pump(WidgetTester tester, List<String> cats) async {
   return crisisCalls;
 }
 
-Future<void> _type(WidgetTester tester, String s) async {
-  await tester.enterText(find.byType(TextField), s);
-  await tester.tap(find.byIcon(Icons.send));
-  await tester.pumpAndSettle(const Duration(milliseconds: 300));
-}
-
 void main() {
   group('입력 분류(classifyInput)', () {
     test('위기 단어가 카테고리 단어보다 먼저 잡힌다', () {
@@ -110,21 +104,10 @@ void main() {
       expect(find.text('지금 힘들어요'), findsOneWidget);
     });
 
-    testWidgets('위기 단어를 입력하면 고정 긴급 안내가 나오고 onCrisis 가 호출된다', (tester) async {
-      var calls = 0;
-      await _warmUp(tester);
-      tester.view.physicalSize = const Size(1170, 2532);
-      tester.view.devicePixelRatio = 3;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(MaterialApp(
-        home: ChatbotScreen(cats: const [], onCrisis: () => calls++),
-      ));
-      await _loaded(tester);
-      await _type(tester, '너무 힘들어서 죽고 싶어');
-      expect(calls, 1);
-      expect(find.textContaining('지금 바로 이야기할 수 있는 곳'), findsOneWidget);
-      expect(find.text('상담 전화 109'), findsOneWidget);
-      expect(find.text('긴급 112'), findsOneWidget);
+    testWidgets('글 입력창이 없다', (tester) async {
+      await _pump(tester, []);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.byIcon(Icons.send), findsNothing);
     });
 
     testWidgets('"지금 힘들어요" 버튼도 긴급 안내를 보여준다', (tester) async {
@@ -153,13 +136,6 @@ void main() {
     testWidgets('같은 카테고리가 중복으로 와도 권유는 한 번만', (tester) async {
       await _pump(tester, ['mind', 'mind', 'mind']);
       expect(find.textContaining('소개해도 될까요'), findsOneWidget);
-    });
-
-    testWidgets('모르는 말은 안내 문구와 버튼으로 이어진다', (tester) async {
-      await _pump(tester, []);
-      await _type(tester, '오늘 날씨 좋다');
-      expect(find.textContaining('잘 알아듣지 못했어요'), findsOneWidget);
-      expect(find.text('도움받을 곳 찾기'), findsOneWidget);
     });
 
     testWidgets('도움받을 곳 → 카테고리 버튼으로 기관이 나온다', (tester) async {

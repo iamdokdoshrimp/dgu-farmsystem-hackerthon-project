@@ -1,13 +1,12 @@
-// 챗봇 화면. AI 모델 없이 templates.json 문구와 버튼, 단어 매칭만으로 동작한다.
+// 챗봇 화면. AI 모델 없이 templates.json 문구와 버튼만으로 동작한다.
 // - 외부 API/AI 호출 없음
-// - 아이가 입력한 글은 저장·전송·로그 출력하지 않는다 (화면의 말풍선으로만 잠깐 보임)
+// - 글 입력창이 없다. 버튼만 눌러서 대화한다.
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/growth.dart';
 import '../theme/stage_theme.dart';
 import 'chatbot_data.dart';
-import 'text_matcher.dart';
 
 class ChatbotScreen extends StatefulWidget {
   const ChatbotScreen({
@@ -62,7 +61,6 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   List<_Choice> _choices = const [];
   final _pendingNudges = <String>[];
 
-  final _input = TextEditingController();
   final _scroll = ScrollController();
 
   Templates get _t => _data!.templates;
@@ -79,7 +77,6 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
 
   @override
   void dispose() {
-    _input.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -204,30 +201,6 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     }
   }
 
-  // 글 입력 처리 — 순서: 위기 단어 → 카테고리 단어 → 모름
-  void _onSubmit() {
-    final text = _input.text.trim();
-    _input.clear();
-    if (text.isEmpty || _data == null) return;
-    _child(text);
-
-    final result = classifyInput(text, _data!.crisisWords);
-    switch (result) {
-      case CrisisResult():
-        _showEmergency();
-        widget.onCrisis();
-        _showMainMenu();
-      case CategoryResult(:final cats):
-        for (final c in cats) {
-          _showResources(c);
-        }
-        _showMainMenu();
-      case UnknownResult():
-        _bot(_t.text('unknown.text'));
-        _showMainMenu('unknown.buttons');
-    }
-  }
-
   // ------------------------------------------------------------ 헬퍼
 
   void _bot(String text) {
@@ -294,7 +267,21 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         appBar: AppBar(
           backgroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
-          shape: Border(bottom: BorderSide(color: theme.card)),
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          // 테두리 대신 아래쪽 그림자만 둔다.
+          flexibleSpace: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: theme.header.withValues(alpha: 0.14),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+          ),
           titleSpacing: 0,
           title: Row(
             children: [
@@ -337,7 +324,6 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                       ),
                     ),
                     if (_choices.isNotEmpty) _buildChoices(),
-                    _buildInput(),
                   ],
                 ),
               ),
@@ -387,8 +373,14 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         ),
         decoration: BoxDecoration(
           color: isBot ? Colors.white : scheme.primary,
-          border: isBot ? Border.all(color: scheme.primaryContainer, width: 1.5) : null,
           borderRadius: BorderRadius.circular(22),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: scheme.primary.withValues(alpha: isBot ? 0.12 : 0.22),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
         child: isBot
             ? content
@@ -462,7 +454,11 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                 ),
               ),
               backgroundColor: Colors.white,
-              side: BorderSide(color: scheme.primary, width: 1.8),
+              side: BorderSide.none,
+              elevation: 3,
+              pressElevation: 1,
+              shadowColor: scheme.primary.withValues(alpha: 0.4),
+              surfaceTintColor: Colors.transparent,
               shape: const StadiumBorder(),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               onPressed: c.onTap,
@@ -472,43 +468,4 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     );
   }
 
-  Widget _buildInput() {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _input,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => _onSubmit(),
-              // 아이가 쓴 글이 키보드 사전·자동완성에 남지 않게 한다.
-              enableSuggestions: false,
-              autocorrect: false,
-              enableIMEPersonalizedLearning: false,
-              decoration: InputDecoration(
-                hintText: _t.text('input_hint'),
-                filled: true,
-                fillColor: scheme.primaryContainer,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(28),
-                  borderSide: BorderSide.none,
-                ),
-                isDense: true,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          IconButton.filled(
-            onPressed: _onSubmit,
-            icon: const Icon(Icons.send),
-          ),
-        ],
-      ),
-    );
-  }
 }

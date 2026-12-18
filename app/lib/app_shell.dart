@@ -323,7 +323,13 @@ class _ChatbotButton extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     shape: BoxShape.circle,
-                    border: Border.all(color: theme.header, width: 2),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: theme.header.withValues(alpha: 0.35),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
                   ),
                   child: Icon(
                     Icons.chat_bubble_outline,

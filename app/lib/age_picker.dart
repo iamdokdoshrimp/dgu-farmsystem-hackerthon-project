@@ -53,7 +53,7 @@ class _AgePickerPageState extends State<AgePickerPage> {
       selected: selected,
       label: ageBandLabel(band),
       child: Material(
-        color: scheme.surface,
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
@@ -64,11 +64,15 @@ class _AgePickerPageState extends State<AgePickerPage> {
           },
           child: Ink(
             decoration: BoxDecoration(
+              color: selected ? scheme.primaryContainer : scheme.surface,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: selected ? scheme.primary : scheme.outlineVariant,
-                width: selected ? 2 : 1,
-              ),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: scheme.primary.withValues(alpha: selected ? 0.3 : 0.12),
+                  blurRadius: selected ? 12 : 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),

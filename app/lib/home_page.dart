@@ -7,7 +7,6 @@ import 'data/feed_repository.dart';
 import 'data/growth_repository.dart';
 import 'data/persona_repository.dart';
 import 'data/report_repository.dart';
-import 'disguise_page.dart';
 import 'emergency_sheet.dart';
 import 'growth_card.dart';
 import 'models/age_band.dart';
@@ -266,18 +265,6 @@ class _HomePageState extends State<HomePage> {
                   size: 28,
                   semanticsLabel: null,
                 ),
-              ),
-              const SizedBox(width: 8),
-              _headerIcon(
-                tooltip: '날씨',
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const DisguisePage(),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.wb_sunny_outlined),
               ),
             ],
           ),

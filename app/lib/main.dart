@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'app_shell.dart';
 import 'firebase_options.dart';
+import 'theme/stage_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,7 +31,8 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final baseTheme = ThemeData(
       useMaterial3: true,
-      colorSchemeSeed: const Color(0xFF5B8F7B),
+      // 홈 밖 화면(말투·나이 선택, 상담 지원 등)의 기본색. 움이 갈색과 맞춘다.
+      colorSchemeSeed: StageTheme.seed.header,
     );
 
     return MaterialApp(

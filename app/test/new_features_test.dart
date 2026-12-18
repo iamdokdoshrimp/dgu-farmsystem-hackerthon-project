@@ -86,34 +86,11 @@ void main() {
     });
   });
 
-  group('빠른 숨기기', () {
-    testWidgets('날씨 아이콘을 누르면 가짜 화면으로 바뀌고, 온도를 길게 누르면 돌아온다', (tester) async {
+  group('홈 머리글', () {
+    testWidgets('날씨 아이콘(가짜 화면 진입)이 없다', (tester) async {
       await _pumpHome(tester, <FeedCard>[_card('1', 'mind', 2, DateTime(2026, 12, 18, 9))]);
-
-      await tester.tap(find.byTooltip('날씨'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 300));
-      expect(find.text('서울'), findsOneWidget);
-      expect(find.text('맑음'), findsOneWidget);
-      // 앱 화면 요소가 하나도 남아 있으면 안 된다
-      expect(find.text('지금 힘들어요'), findsNothing);
-      expect(find.text('이야기하기'), findsNothing);
-      expect(find.text('마음 돌봄'), findsNothing);
-
-      await tester.longPress(find.text('12°').first);
-      await tester.pumpAndSettle(const Duration(milliseconds: 300));
-      expect(find.text('오늘 기분은 어때요?'), findsOneWidget); // 홈으로 돌아왔다
-      expect(find.text('서울'), findsNothing);
-      // 돌아온 홈은 repository 를 주입하지 않아 가짜 피드(8초 타이머)를 쓴다. 타이머를 비운다.
-      await tester.pump(const Duration(seconds: 9));
-    });
-
-    testWidgets('가짜 화면에는 민감한 문구나 앱으로 돌아가는 안내가 없다', (tester) async {
-      await _pumpHome(tester, <FeedCard>[]);
-      await tester.tap(find.byTooltip('날씨'));
-      await tester.pumpAndSettle(const Duration(milliseconds: 300));
-      for (final String word in <String>['학대', '자살', '폭력', '피해', '길게', '돌아', '하루', '숨기']) {
-        expect(find.textContaining(word), findsNothing, reason: '"$word" 가 화면에 보임');
-      }
+      expect(find.byTooltip('날씨'), findsNothing);
+      expect(find.byIcon(Icons.wb_sunny_outlined), findsNothing);
     });
   });
 }
