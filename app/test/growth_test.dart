@@ -17,6 +17,15 @@ Finder _asset(String part) => find.byWidgetPredicate(
       (w) => w is Image && w.image is AssetImage && (w.image as AssetImage).assetName.contains(part),
     );
 
+// 게이지는 시맨틱 라벨('물방울 3 / 4')로, 장식은 Wrap 의 자식 개수로 찾는다.
+Finder _gauge(String label) =>
+    find.byWidgetPredicate((w) => w is Semantics && w.properties.label == label);
+
+int _decorationCount(WidgetTester tester) {
+  final finder = find.byKey(const ValueKey<String>('sun-decorations'));
+  return finder.evaluate().isEmpty ? 0 : tester.widget<Wrap>(finder).children.length;
+}
+
 Future<_ControlledGrowth> _pump(WidgetTester tester, GrowthState first) async {
   final repo = _ControlledGrowth();
   await tester.pumpWidget(MaterialApp(home: Scaffold(body: GrowthCard(repository: repo))));
@@ -77,7 +86,8 @@ void main() {
       expect(find.text('오늘도 만나서 반가워!'), findsOneWidget);
       expect(find.text('3 / 4'), findsOneWidget);
       expect(find.text('9 / 10'), findsOneWidget);
-      expect(find.byType(LinearProgressIndicator), findsNWidgets(2));
+      expect(_gauge('물방울 3 / 4'), findsOneWidget);
+      expect(_gauge('햇살 9 / 10'), findsOneWidget);
     });
 
     testWidgets('목표를 넘는 값은 목표까지만 표시한다', (tester) async {
@@ -185,21 +195,30 @@ void main() {
       expect(filtered, findsNWidgets(2));
     });
 
-    testWidgets('꽃 단계에서 햇살이 30을 넘어 쌓이면 5개당 장식이 하나씩 생긴다', (tester) async {
+    testWidgets('꽃 단계에서 햇살이 30을 넘어 쌓이면 5개당 장식 이미지가 하나씩 생긴다(최대 6개)', (tester) async {
       final repo = await _pump(tester, const GrowthState(water: 12, sun: 34));
-      expect(find.textContaining('🌿'), findsNothing);
+      expect(_decorationCount(tester), 0);
       repo.controller.add(const GrowthState(water: 12, sun: 35));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('🌿'), findsOneWidget);
+      expect(_decorationCount(tester), 1);
       repo.controller.add(const GrowthState(water: 12, sun: 55));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('🌿 💧 🌿 💧 🌿'), findsOneWidget);
+      expect(_decorationCount(tester), 5);
       repo.controller.add(const GrowthState(water: 12, sun: 500));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('🌿 💧 🌿 💧 🌿 💧'), findsOneWidget); // 최대 6개
+      expect(_decorationCount(tester), 6);
+      expect(find.textContaining('🌿'), findsNothing); // 이모지는 쓰지 않는다
+      expect(find.textContaining('💧'), findsNothing);
+    });
+
+    testWidgets('꽃 단계에서도 물방울·햇살 게이지가 보이고 모은 개수를 숫자로만 보여준다', (tester) async {
+      await _pump(tester, const GrowthState(water: 14, sun: 34));
+      expect(_gauge('물방울 14'), findsOneWidget);
+      expect(_gauge('햇살 34'), findsOneWidget);
+      expect(find.textContaining('/'), findsNothing); // 꽃 단계에는 목표 숫자가 없다
     });
 
     testWidgets('데모 도구는 DEMO_TOOLS 가 꺼져 있으면 길게 눌러도 열리지 않는다', (tester) async {

@@ -101,7 +101,7 @@ void main() {
 
       await tester.longPress(find.text('12°').first);
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
-      expect(find.text('지금 힘들어요'), findsOneWidget);
+      expect(find.text('오늘 기분은 어때요?'), findsOneWidget); // 홈으로 돌아왔다
       expect(find.text('서울'), findsNothing);
       // 돌아온 홈은 repository 를 주입하지 않아 가짜 피드(8초 타이머)를 쓴다. 타이머를 비운다.
       await tester.pump(const Duration(seconds: 9));

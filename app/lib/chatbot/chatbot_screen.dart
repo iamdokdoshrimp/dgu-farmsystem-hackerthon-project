@@ -8,9 +8,15 @@ import 'chatbot_data.dart';
 import 'text_matcher.dart';
 
 class ChatbotScreen extends StatefulWidget {
-  const ChatbotScreen({super.key, required this.cats, required this.onCrisis});
+  const ChatbotScreen({
+    super.key,
+    required this.cats,
+    required this.onCrisis,
+    this.onMood,
+  });
   final List<String> cats; // 현재 받은 카테고리 키 목록. 예: ["mind","school"]
   final VoidCallback onCrisis; // 위기 단어가 입력되면 호출
+  final ValueChanged<int>? onMood; // 오늘 기분을 골랐을 때 1~5 로 호출(기록용, 없어도 된다)
 
   @override
   State<ChatbotScreen> createState() => _ChatbotScreenState();
@@ -154,6 +160,7 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         _Choice(options[i], () {
           _child(options[i]);
           if (i < replies.length) _bot(replies[i]);
+          if (i < 5) widget.onMood?.call(i + 1);
           _showMainMenu();
         }),
     ]);

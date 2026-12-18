@@ -8,7 +8,6 @@ import {
   CircleAlert,
   ClipboardList,
   FileText,
-  HeartHandshake,
   History,
   LockKeyhole,
   ScanText,
@@ -17,10 +16,12 @@ import {
   TriangleAlert,
   UserRound,
 } from "lucide-react";
+import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { APP_CATEGORY, CAT_LABEL, CODE_LABEL } from "@/detect/categories";
 import type { AlertDoc, Candidate, Cat, CheckinDoc, Flag, SessionDoc } from "@/detect/types";
-import { approveSession, saveSession, subscribeAlerts, subscribeCheckins, subscribeSessions } from "@/lib/demo-api";
+import { approveSession, isLive, saveSession, subscribeAlerts, subscribeCheckins, subscribeRequests, subscribeSessions } from "@/lib/data-source";
+import { REQUEST_LABEL, type RequestDoc } from "@/lib/api/requests";
 import { detect } from "@/lib/local-detect";
 import { findSupportingContext } from "@/lib/local-detect/context";
 
@@ -36,6 +37,12 @@ const NAVIGATION = [
   { id: "history", label: "최근 일지", icon: History },
   { id: "checkins", label: "기분 체크인", icon: Activity },
 ] as const;
+
+const PAGE_HEADING: Record<string, { title: string; description: string }> = {
+  journal: { title: "상담 일지", description: "상담 내용을 입력하고, 확인이 필요한 신호를 검토해 보세요." },
+  history: { title: "최근 일지", description: "승인한 일지의 감지 결과입니다. 일지 원문은 서버에 저장되지 않아요." },
+  checkins: { title: "기분 체크인", description: "피상담자가 앱에서 남긴 기분과, 선생님께 고른 말입니다. 최근 20건까지 보여요." },
+};
 
 const LEVEL_LABEL = ["경고", "일반", "주의", "긴급"] as const;
 const FLAG_LABEL: Record<Flag, string> = {
@@ -127,7 +134,7 @@ function CandidateRow({ candidate, checked, disabled, onToggle }: {
   const { code, kind, level, score, flags, evidence } = candidate;
 
   return (
-    <li className={`candidate-row ${kind === "reference" ? "reference-row" : ""}`}>
+    <li className={`candidate-row row-level-${level} ${kind === "reference" ? "reference-row" : ""}`}>
       <label className="candidate-select">
         <input type="checkbox" checked={checked} disabled={disabled} onChange={onToggle} />
         <span>{CODE_LABEL[code]}</span>
@@ -171,7 +178,7 @@ function RecentSessions({ sessions }: { sessions: SessionDoc[] }) {
                     {session.status === "approved" ? "승인됨" : "대기"}
                   </span>
                 </div>
-                <p>{preview.slice(0, 30).join("")}{preview.length > 30 && "…"}</p>
+                <p>{preview.length ? <>{preview.slice(0, 30).join("")}{preview.length > 30 && "…"}</> : "원문은 서버에 저장하지 않아요"}</p>
                 <div className="badge-list">
                   {session.approved.map(({ code }, index) => <span className="badge code-badge" key={`${code}-${index}`}>{CODE_LABEL[code]}</span>)}
                 </div>
@@ -180,6 +187,51 @@ function RecentSessions({ sessions }: { sessions: SessionDoc[] }) {
           })}
         </ol>
       ) : <p className="empty-text">아직 기록이 없어요</p>}
+    </section>
+  );
+}
+
+function RequestPanel({ requests }: { requests: RequestDoc[] }) {
+  return (
+    <section className="panel" id="requests" aria-labelledby="requests-heading">
+      <div className="panel-heading">
+        <span className="section-icon"><BellRing /></span>
+        <h2 id="requests-heading">선생님께 하고 싶은 말</h2>
+      </div>
+      {requests.length ? (
+        <ol className="checkin-list">
+          {requests.map(({ id, key, createdAt }) => (
+            <li key={id}>
+              <span className={`badge ${key === "help" ? "level-3" : "code-badge"}`}>{REQUEST_LABEL[key]}</span>
+              <Timestamp value={createdAt} />
+            </li>
+          ))}
+        </ol>
+      ) : <p className="empty-text">아직 받은 말이 없어요.</p>}
+    </section>
+  );
+}
+
+function CheckinPanel({ checkins }: { checkins: CheckinDoc[] }) {
+  return (
+    <section className="panel" id="checkins" aria-labelledby="checkins-heading">
+      <div className="panel-heading">
+        <span className="section-icon lavender"><Activity /></span>
+        <h2 id="checkins-heading">기분 체크인</h2>
+      </div>
+      {checkins.length ? (
+        <ol className="checkin-list">
+          {checkins.map(({ id, mood, createdAt }) => {
+            const entry = MOODS[mood - 1];
+            return (
+              <li key={id}>
+                <span className="mood" aria-hidden="true">{entry?.emoji ?? "—"}</span>
+                <div><strong>{entry?.label ?? "기분 미확인"}</strong><Timestamp value={createdAt} /></div>
+              </li>
+            );
+          })}
+        </ol>
+      ) : <p className="empty-text">아직 기분 기록이 없어요.</p>}
     </section>
   );
 }
@@ -193,6 +245,7 @@ export default function Home() {
   const [sessions, setSessions] = useState<SessionDoc[]>([]);
   const [alerts, setAlerts] = useState<AlertDoc[]>([]);
   const [checkins, setCheckins] = useState<CheckinDoc[]>([]);
+  const [requests, setRequests] = useState<RequestDoc[]>([]);
   const [activeSection, setActiveSection] = useState("journal");
   const noteInput = useRef<HTMLTextAreaElement>(null);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
@@ -202,9 +255,14 @@ export default function Home() {
       subscribeSessions(CLIENT_ID, (items) => setSessions(items.toSorted((a, b) => b.createdAt - a.createdAt))),
       subscribeAlerts((items) => setAlerts(items.filter(({ clientId, handled }) => clientId === CLIENT_ID && !handled)
         .sort((a, b) => b.createdAt - a.createdAt))),
-      subscribeCheckins(CLIENT_ID, (items) => setCheckins(items.toSorted((a, b) => b.createdAt - a.createdAt).slice(0, 5))),
+      subscribeRequests(CLIENT_ID, setRequests),
+      subscribeCheckins(CLIENT_ID, (items) => setCheckins(items.toSorted((a, b) => b.createdAt - a.createdAt).slice(0, 20))),
     ];
-    const updateNavigation = () => setActiveSection(window.location.hash.slice(1) || "journal");
+    const updateNavigation = () => {
+      const id = window.location.hash.slice(1);
+      setActiveSection(NAVIGATION.some((item) => item.id === id) ? id : "journal");
+      window.scrollTo({ top: 0 });
+    };
     updateNavigation();
     window.addEventListener("hashchange", updateNavigation);
 
@@ -277,7 +335,7 @@ export default function Home() {
     <div className="workspace">
       <aside className="sidebar">
         <a className="brand" href="#journal">
-          <span className="brand-icon"><HeartHandshake /></span>
+          <span className="brand-icon"><Image src="/characters/sprout_smile.png" alt="" width={36} height={36} priority /></span>
           <span><strong>마음이음</strong><small>상담사 워크스페이스</small></span>
         </a>
         <nav className="navigation" aria-label="작업 공간">
@@ -293,11 +351,11 @@ export default function Home() {
 
       <div className="workspace-content">
         <header className="topbar">
-          <div className="breadcrumb"><span>상담 관리</span><ChevronRight /><strong>상담 일지</strong></div>
-          <span className="demo-badge"><span /> 데모 모드</span>
+          <div className="breadcrumb"><span>상담 관리</span><ChevronRight /><strong>{PAGE_HEADING[activeSection].title}</strong></div>
+          <span className="demo-badge"><span /> {isLive ? "Firebase 연결됨" : "데모 모드 (앱으로 전송되지 않음)"}</span>
         </header>
 
-        <main className="content" id="journal">
+        <main className="content">
           {(hasUrgent || latestAlert) && (
             <div className="top-alerts" role="alert">
               {hasUrgent && <div className="notice urgent"><TriangleAlert /><strong>긴급 확인이 필요한 항목이 있습니다</strong></div>}
@@ -310,11 +368,12 @@ export default function Home() {
           )}
 
           <div className="page-heading">
-            <h1>상담 일지</h1>
-            <p>상담 내용을 입력하고, 확인이 필요한 신호를 검토해 보세요.</p>
+            <h1>{PAGE_HEADING[activeSection].title}</h1>
+            <p>{PAGE_HEADING[activeSection].description}</p>
           </div>
 
           <div className="dashboard">
+            {activeSection === "journal" && <>
             <div className="primary-column">
               <section className="panel editor" aria-labelledby="editor-heading">
                 <div className="panel-heading">
@@ -377,7 +436,7 @@ export default function Home() {
                       <div className="success" role="status">
                         <CheckCircle2 />
                         <div>
-                          <strong>{cats.length ? "앱 전송을 시뮬레이션했습니다" : "일지를 승인했습니다"}</strong>
+                          <strong>{cats.length ? (isLive ? "앱으로 보냈습니다" : "앱 전송을 시뮬레이션했습니다") : "일지를 승인했습니다"}</strong>
                           <p>{cats.length ? cats.map(({ cat }) => CAT_LABEL[cat]).join(", ") : "앱에 보낼 안내 카드가 없어요."}</p>
                         </div>
                         <button type="button" className="text-button" onClick={() => {
@@ -405,29 +464,10 @@ export default function Home() {
                   <strong>{CLIENT_ID}</strong>
                 </div>
               </section>
-
-              <section className="panel" id="checkins" aria-labelledby="checkins-heading">
-                <div className="panel-heading">
-                  <span className="section-icon lavender"><Activity /></span>
-                  <h2 id="checkins-heading">기분 체크인</h2>
-                </div>
-                {checkins.length ? (
-                  <ol className="checkin-list">
-                    {checkins.map(({ id, mood, createdAt }) => {
-                      const entry = MOODS[mood - 1];
-                      return (
-                        <li key={id}>
-                          <span className="mood" aria-hidden="true">{entry?.emoji ?? "—"}</span>
-                          <div><strong>{entry?.label ?? "기분 미확인"}</strong><Timestamp value={createdAt} /></div>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                ) : <p className="empty-text">아직 기분 기록이 없어요.</p>}
-              </section>
             </aside>
-
-            <RecentSessions sessions={sessions} />
+            </>}
+            {activeSection === "history" && <RecentSessions sessions={sessions} />}
+            {activeSection === "checkins" && <><CheckinPanel checkins={checkins} /><RequestPanel requests={requests} /></>}
           </div>
         </main>
       </div>

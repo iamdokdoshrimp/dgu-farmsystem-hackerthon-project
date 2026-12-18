@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-import 'home_page.dart';
-
 class DisguisePage extends StatelessWidget {
   const DisguisePage({super.key});
 
@@ -47,12 +45,8 @@ class DisguisePage extends StatelessWidget {
                   const SizedBox(height: 8),
                   GestureDetector(
                     onLongPress: () {
-                      Navigator.of(context).pushAndRemoveUntil(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const HomePage(),
-                        ),
-                        (Route<dynamic> route) => false,
-                      );
+                      // PopScope(canPop: false) 는 maybePop 을 막으므로 pop 으로 직접 돌아간다.
+                      Navigator.of(context).pop();
                     },
                     child: const Text(
                       '12°',
