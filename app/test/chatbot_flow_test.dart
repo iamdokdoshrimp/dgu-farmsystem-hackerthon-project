@@ -67,12 +67,27 @@ void main() {
         print('  [$s] -> ${classifyInput(s, _crisis).runtimeType}');
       });
     }
-    for (final s in ['잠깐만요', '돈가스 먹었어', '밥 먹었어']) {
-      test('"$s"', () {
-        // ignore: avoid_print
-        print('  [$s] -> ${classifyInput(s, _crisis).runtimeType}');
+    for (final s in ['잠깐만요', '돈가스 먹었어', '밥 먹었어', '옷 샀어']) {
+      test('"$s" 는 카테고리로 잡히지 않는다', () {
+        expect(classifyInput(s, _crisis), isA<UnknownResult>());
       });
     }
+    final expected = <String, String>{
+      '요즘 잠이 안 와요': 'mind',
+      '잠을 못 자요': 'mind',
+      '밥을 못 먹었어': 'life',
+      '며칠째 굶었어': 'life',
+      '돈이 없어요': 'life',
+      '입을 옷이 없어': 'life',
+      '악몽을 꿨어': 'mind',
+    };
+    expected.forEach((s, cat) {
+      test('"$s" -> $cat', () {
+        final r = classifyInput(s, _crisis);
+        expect(r, isA<CategoryResult>());
+        expect((r as CategoryResult).cats, contains(cat));
+      });
+    });
   });
 
   group('챗봇 화면', () {
