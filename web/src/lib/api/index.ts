@@ -1,8 +1,9 @@
 import {
-  addDoc, collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where,
+  addDoc, collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where,
   type DocumentData, type Timestamp,
 } from "firebase/firestore";
 import { db } from "../firebase";
+import { stripEvidence } from "./sanitize";
 import { APP_CATEGORY } from "../../detect/categories";
 import type { AlertDoc, Candidate, Cat, CheckinDoc, Code, SessionDoc } from "../../detect/types";
 
@@ -20,13 +21,20 @@ function toMillis(value: unknown): number {
 /** Firestore 는 undefined 값을 저장하지 못하므로 JSON 변환으로 제거한다. */
 const clean = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
-/** 일지를 pending 상태로 저장하고 문서 ID 를 돌려준다. */
+/**
+ * 일지 원문은 서버로 보내지 않는다(AGENTS.md D-2, D-3).
+ * 원문은 이 브라우저의 메모리에만 두고(새로고침하면 사라진다), Firestore 에는 감지 결과(코드·단계·표시)만 올린다.
+ */
+const localNotes = new Map<string, string>();
+
+/** 일지를 pending 상태로 저장하고 문서 ID 를 돌려준다. 원문(note)과 근거 문장은 저장하지 않는다. */
 export async function saveSession(clientId: string, note: string, detected: Candidate[]): Promise<string> {
-  const ref = await addDoc(collection(db, "sessions"), {
+  const ref = doc(collection(db, "sessions")); // ID 를 먼저 만들어, 구독이 먼저 불려도 원문을 찾을 수 있게 한다
+  localNotes.set(ref.id, note);
+  await setDoc(ref, {
     clientId,
-    note,
     createdAt: serverTimestamp(),
-    detected: clean(detected),
+    detected: clean(stripEvidence(detected)),
     approved: [],
     status: "pending",
   });
@@ -76,7 +84,7 @@ export function subscribeSessions(clientId: string, cb: (items: SessionDoc[]) =>
       return {
         id: d.id,
         clientId: data.clientId as string,
-        note: data.note as string,
+        note: localNotes.get(d.id) ?? "", // 원문은 서버에 없다. 이 브라우저에서 쓴 일지만 보인다
         createdAt: toMillis(data.createdAt),
         detected: (data.detected ?? []) as Candidate[],
         approved: (data.approved ?? []) as { code: Code; level: number }[],

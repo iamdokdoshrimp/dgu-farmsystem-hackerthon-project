@@ -20,7 +20,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { APP_CATEGORY, CAT_LABEL, CODE_LABEL } from "@/detect/categories";
 import type { AlertDoc, Candidate, Cat, CheckinDoc, Flag, SessionDoc } from "@/detect/types";
-import { approveSession, saveSession, subscribeAlerts, subscribeCheckins, subscribeSessions } from "@/lib/demo-api";
+import { approveSession, isLive, saveSession, subscribeAlerts, subscribeCheckins, subscribeSessions } from "@/lib/data-source";
 import { detect } from "@/lib/local-detect";
 import { findSupportingContext } from "@/lib/local-detect/context";
 
@@ -171,7 +171,7 @@ function RecentSessions({ sessions }: { sessions: SessionDoc[] }) {
                     {session.status === "approved" ? "승인됨" : "대기"}
                   </span>
                 </div>
-                <p>{preview.slice(0, 30).join("")}{preview.length > 30 && "…"}</p>
+                <p>{preview.length ? <>{preview.slice(0, 30).join("")}{preview.length > 30 && "…"}</> : "원문은 서버에 저장하지 않아요"}</p>
                 <div className="badge-list">
                   {session.approved.map(({ code }, index) => <span className="badge code-badge" key={`${code}-${index}`}>{CODE_LABEL[code]}</span>)}
                 </div>
@@ -294,7 +294,7 @@ export default function Home() {
       <div className="workspace-content">
         <header className="topbar">
           <div className="breadcrumb"><span>상담 관리</span><ChevronRight /><strong>상담 일지</strong></div>
-          <span className="demo-badge"><span /> 데모 모드</span>
+          <span className="demo-badge"><span /> {isLive ? "Firebase 연결됨" : "데모 모드 (앱으로 전송되지 않음)"}</span>
         </header>
 
         <main className="content" id="journal">
