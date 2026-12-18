@@ -25,6 +25,7 @@
 3. `PLAN.md`와 내용이 충돌하면 **이 파일이 우선**이다. 충돌을 발견하면 `PLAN.md 동기화 필요`에 적어둔다.
 4. 실험이나 평가를 하면 `docs/` 에 결과 문서를 남긴다. (목적, 방법, 데이터, 결과, 한계)
 5. 새 파일이나 폴더를 만들면 `6. 파일 현황`을 갱신한다.
+5-1. **기능을 추가·변경하면 `docs/기능-구현현황.md`를 같이 고친다.** (구현·검증 여부, 한계를 정직하게)
 6. 보고서에 들어갈 내용(문제 정의, 설계 근거, 한계)은 `8. 보고서 목차 초안`에 모아둔다.
 
 ### 보안·윤리 (코드와 데이터 모두)
@@ -135,28 +136,29 @@
 | 경로 | 설명 | git | 비고 |
 |---|---|---|---|
 | `PLAN.md` | 전체 기획서 (구조도, 시퀀스, 스키마, 화면, MVP) | 푸시됨 | **동기화 필요**: 5장(감지 엔진)과 17장이 "LLM 보조" 전제로 쓰여 있음 → D-2/D-3/D-4 반영해 수정 예정 |
-| `AGENTS.md` | 이 문서 | 미커밋 | |
-| `.gitignore`, `.env.example` | 비밀 키 제외, 환경변수 템플릿 | 미커밋 | |
+| `AGENTS.md` | 이 문서 | 푸시됨 | |
+| `.gitignore`, `.env.example` | 비밀 키 제외, 환경변수 템플릿 | 푸시됨 | |
 | `.env` | **키 보관(로컬 전용)** | 무시됨 | 현재 사용처 없음 |
-| `functions/src/llm.ts`, `assist.ts`, `smoke.ts` | OpenRouter 호출 모듈과 스모크 테스트 | 미커밋 | **D-2에 따라 사용 중단 대상** (Q-10). 연결 테스트는 성공했었음 |
-| `functions/src/deidentify.ts`, `deidentify.test.ts` | 비식별화 + 오프라인 테스트(통과) | 미커밋 | 외부 전송을 안 하게 되어 용도 재검토. PRV 규칙으로 흡수 가능 |
-| `functions/src/rules/taxonomy.ts`, `matcher.ts` | 분류표 → 규칙 초안, 단순 매처 | 미커밋 | **실행·검증 안 함.** 보강 7가지 반영 전 초안 |
-| `functions/src/eval/testset.ts` | 더미 44문장 평가셋(직접·의역·부정·과거·또래·일상 함정·복합) | 미커밋 | 재사용 가능 |
-| `functions/src/eval/llmClassify.ts`, `run.ts` | LLM 대 키워드 비교 스크립트 | 미커밋 | **LLM 부분은 D-2로 폐기 대상.** 평가 하네스는 규칙 엔진용으로 재작성 |
+| `functions/src/llm.ts`, `assist.ts`, `smoke.ts` | OpenRouter 호출 모듈과 스모크 테스트 | 저장소에 없음 | D-2에 따라 폐기됨 (Q-10) |
+| `functions/src/deidentify.ts`, `deidentify.test.ts` | 비식별화 + 오프라인 테스트(통과) | 푸시됨 | 외부 전송을 안 하게 되어 용도 재검토. PRV 규칙으로 흡수 가능 |
+| `functions/src/rules/taxonomy.ts`, `matcher.ts` | 분류표 → 규칙 초안, 단순 매처 | 푸시됨 | **실행·검증 안 함.** 보강 7가지 반영 전 초안 |
+| `functions/src/eval/testset.ts` | 더미 44문장 평가셋(직접·의역·부정·과거·또래·일상 함정·복합) | 푸시됨 | 재사용 가능 |
+| `functions/src/eval/llmClassify.ts`, `run.ts` | LLM 대 키워드 비교 스크립트 | 저장소에 없음 | D-2로 폐기됨. 평가는 `web/src/lib/local-detect/eval.ts`가 대신함 |
 
-| `firestore.rules` | Firebase 콘솔 규칙 원본(해커톤 데모용). 콘솔 규칙 탭에 붙여넣어 게시 | 미커밋 | 컬렉션을 추가하면 여기도 갱신 |
-| `web/src/lib/consistency/` | 진술 변화 확인(번복·뒤늦은 이야기·대상 변경·취소 표현). `eval.ts` 평가 포함 | 미커밋 | D-14 |
-| `web/src/lib/local-detect/taxonomy.ts`, `terms.ts`, `taxonomy-eval.ts` | 분류표 용어 사전(376개+화이트리스트 102개)과 매칭·평가 | 미커밋 | D-17. strong/weak 단계는 검수 필요 |
-| `web/src/lib/api/rewards.ts`, `clients.ts`, `web/src/lib/clients.ts` | 성장 보상, 피상담자, 날짜 계산 | 미커밋 | D-15, D-16 |
-| `app/lib/data/reward_repository.dart`, `app/test/reward_test.dart` | 앱이 상담사의 보상을 받아 성장 데이터에 반영(중복 방지) | 미커밋 | D-15 |
-| `web/src/lib/api/actions.ts` | 도움 요청 처리(`handled`)와 안내 카드 전송 | 미커밋 | D-18 |
-| `docs/자료조사팀-문구집-대조.md` | 발표 문구집과 구현의 차이(자료조사팀 전달용) | 미커밋 | 이름·점수·ACL·징검다리 불일치 |
-| `docs/eval-진술변화-분류표.md` | 진술 변화·분류표 평가 결과 | 미커밋 | 한계 포함 |
-| `web/src/lib/api/cards.test.ts` | 카드에 원문이 들어가지 않는지, `sessions`에 원문이 저장되는지 소스 검사 (`npx tsx src/lib/api/cards.test.ts`) | 푸시 예정 | 이전 `sanitize.test.ts`(원문 미저장 검사)를 D-13에 맞춰 대체. `sanitize.ts`는 삭제 |
-| `web/src/app/haru-face.tsx` | 앱 `haru_face.dart`의 기분 얼굴 5종을 SVG로 옮긴 것 | 푸시 예정 | **앱 얼굴을 바꾸면 함께 수정** |
-| `web/public/characters/*.png` | 앱 `app/assets/characters/`와 같은 이미지 9장 | 푸시 예정 | 앱 이미지를 바꾸면 복사해서 맞출 것 |
+| `firestore.rules` | Firebase 콘솔 규칙 원본(해커톤 데모용). 콘솔 규칙 탭에 붙여넣어 게시 | 푸시됨 | 컬렉션을 추가하면 여기도 갱신 |
+| `web/src/lib/consistency/` | 진술 변화 확인(번복·뒤늦은 이야기·대상 변경·취소 표현). `eval.ts` 평가 포함 | 푸시됨 | D-14 |
+| `web/src/lib/local-detect/taxonomy.ts`, `terms.ts`, `taxonomy-eval.ts` | 분류표 용어 사전(376개+화이트리스트 102개)과 매칭·평가 | 푸시됨 | D-17. strong/weak 단계는 검수 필요 |
+| `web/src/lib/api/rewards.ts`, `clients.ts`, `web/src/lib/clients.ts` | 성장 보상, 피상담자, 날짜 계산 | 푸시됨 | D-15, D-16 |
+| `app/lib/data/reward_repository.dart`, `app/test/reward_test.dart` | 앱이 상담사의 보상을 받아 성장 데이터에 반영(중복 방지) | 푸시됨 | D-15 |
+| `web/src/lib/api/actions.ts` | 도움 요청 처리(`handled`)와 안내 카드 전송 | 푸시됨 | D-18 |
+| `docs/자료조사팀-문구집-대조.md` | 발표 문구집과 구현의 차이(자료조사팀 전달용) | 푸시됨 | 이름·점수·ACL·징검다리 불일치 |
+| `docs/기능-구현현황.md` | 웹·앱·데이터별 구현 여부와 검증 수준, 미구현·미검증 목록 | 미커밋 | 기능을 바꾸면 같이 갱신(0장 5-1) |
+| `docs/eval-진술변화-분류표.md` | 진술 변화·분류표 평가 결과 | 푸시됨 | 한계 포함 |
+| `web/src/lib/api/cards.test.ts` | 카드에 원문이 들어가지 않는지(`index.ts`, `actions.ts`), `sessions`에 원문이 저장되는지 소스 검사 (`npx tsx src/lib/api/cards.test.ts`) | 푸시됨 | 이전 `sanitize.test.ts`(원문 미저장 검사)를 D-13에 맞춰 대체. `sanitize.ts`는 삭제 |
+| `web/src/app/haru-face.tsx` | 앱 `haru_face.dart`의 기분 얼굴 5종을 SVG로 옮긴 것 | 푸시됨 | **앱 얼굴을 바꾸면 함께 수정** |
+| `web/public/characters/*.png` | 앱 `app/assets/characters/`와 같은 이미지 9장 | 푸시됨 | 앱 이미지를 바꾸면 복사해서 맞출 것 |
 
-> 모든 `functions/` 내 신규 파일은 아직 커밋·푸시되지 않았다. 감지 엔진이 브라우저로 이동(D-3)하므로 **디렉터리 구조 재정리 필요** (감지 모듈은 웹 쪽으로).
+> 감지 엔진은 브라우저로 이동(D-3)해 `web/src/lib/local-detect/`가 화면이 쓰는 엔진이다. `functions/src/rules`는 평가 비교용(기존 엔진)으로만 남아 있다.
 
 ---
 

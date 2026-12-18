@@ -200,6 +200,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .alert-actions .text-button svg { width: 14px; height: 14px; margin: 0; }
 .alert-actions .done { margin-left: auto; color: #fff; background: var(--accent); }
 .alert-actions .done:not(:disabled):hover { background: #12503e; }
+.next-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.top-alerts .notice > .text-button { margin-left: auto; }
 .alert-hint { font-size: 13px; opacity: .85; }
 .notice time { display: inline-block; margin-left: 5px; font-size: 12px; }
 .urgent { color: var(--coral-ink); border-color: transparent; background: var(--coral); }
@@ -243,7 +245,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .success { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px; border: 0; border-radius: 16px; color: var(--accent); background: var(--bubble); }
 .success strong { font-size: 14px; }
 .success p { margin: 3px 0 0; font-size: 13px; }
-.success .text-button { margin-left: auto; }
+.success .text-button { margin-left: 0; }
+.success > .next-actions { margin-left: auto; }
 
 .history-list, .checkin-list { list-style: none; padding: 0; }
 .history-list { margin: 0 22px 18px; }

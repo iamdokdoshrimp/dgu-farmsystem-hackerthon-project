@@ -928,7 +928,12 @@ export default function Home() {
         <main className="content">
           {(showUrgent || alerts.length > 0) && (
             <div className="top-alerts" role="alert">
-              {showUrgent && <div className="notice urgent"><TriangleAlert /><strong>긴급 확인이 필요한 항목이 있습니다</strong></div>}
+              {showUrgent && (
+                <div className="notice urgent"><TriangleAlert />
+                  <strong>긴급 확인이 필요한 항목이 있습니다</strong>
+                  <button type="button" className="text-button" onClick={() => resultsHeading.current?.focus()}>항목 확인하기</button>
+                </div>
+              )}
               {alerts.slice(0, 3).map((alert) => (
                 <AlertBox key={alert.id} alert={alert} alias={aliasOf(alert.clientId)} onOpenClient={openClient} />
               ))}
@@ -1017,11 +1022,15 @@ export default function Home() {
                           <strong>{cats.length ? (isLive ? "앱으로 보냈습니다" : "앱 전송을 시뮬레이션했습니다") : "일지를 승인했습니다"}</strong>
                           <p>{cats.length ? cats.map(({ cat }) => CAT_LABEL[cat]).join(", ") : "앱에 보낼 안내 카드가 없어요."}</p>
                         </div>
-                        <button type="button" className="text-button" onClick={() => {
-                          updateNote("");
-                          setPickedDate(null);
-                          noteInput.current?.focus();
-                        }}>새 일지 작성</button>
+                        <div className="next-actions">
+                          <button type="button" className="text-button" onClick={() => { window.location.hash = "growth"; }}>성장 보상 주기</button>
+                          <button type="button" className="text-button" onClick={() => { window.location.hash = "clients"; }}>상담 달력 보기</button>
+                          <button type="button" className="text-button" onClick={() => {
+                            updateNote("");
+                            setPickedDate(null);
+                            noteInput.current?.focus();
+                          }}>새 일지 작성</button>
+                        </div>
                       </div>
                     )}
                   </div>
