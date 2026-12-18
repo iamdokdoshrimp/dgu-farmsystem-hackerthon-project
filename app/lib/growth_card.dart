@@ -346,15 +346,15 @@ class _GrowthCardState extends State<GrowthCard> with TickerProviderStateMixin {
   }
 
   Widget _buildCharacter() {
-    const double size = 88;
+    const double size = 96;
     return GestureDetector(
       onTap: () {
         _setHappyFor(const Duration(milliseconds: 1500));
       },
       onLongPress: _demoToolsEnabled ? _openDemoTools : null,
       child: SizedBox(
-        width: 88,
-        height: 88,
+        width: 96,
+        height: 96,
         child: Center(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 300),
@@ -402,12 +402,12 @@ class _GrowthCardState extends State<GrowthCard> with TickerProviderStateMixin {
         }
 
         return SizedBox(
-          height: 16,
+          height: 12,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(999),
             child: Stack(
               children: <Widget>[
-                Container(color: Colors.white.withValues(alpha: 0.75)),
+                Container(color: Colors.white),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: FractionallySizedBox(
@@ -450,41 +450,54 @@ class _GrowthCardState extends State<GrowthCard> with TickerProviderStateMixin {
   }) {
     final int safeTarget = target ?? 0;
     final int shownCurrent = safeTarget > 0 ? math.min(current, safeTarget) : 0;
-    final String trailingText =
-        showTotalOnly ? '$semanticsLabel $current' : '$shownCurrent / $safeTarget';
     final String semanticsText = showTotalOnly
         ? '$semanticsLabel $current'
         : '$semanticsLabel $shownCurrent / $safeTarget';
 
+    final TextTheme textTheme = Theme.of(context).textTheme;
+    final String shortLabel = semanticsLabel == '물방울' ? '물' : semanticsLabel;
+
     return Semantics(
       label: semanticsText,
-      child: Row(
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          AnimatedBuilder(
-            animation: iconScale,
-            builder: (BuildContext context, Widget? child) {
-              return Transform.scale(
-                scale: iconScale.value,
-                child: child,
-              );
-            },
-            child: _safeAsset(
-              path: iconPath,
-              width: 24,
-              height: 24,
-              fallbackIcon: fallbackIcon,
-            ),
+          Row(
+            children: <Widget>[
+              AnimatedBuilder(
+                animation: iconScale,
+                builder: (BuildContext context, Widget? child) {
+                  return Transform.scale(
+                    scale: iconScale.value,
+                    child: child,
+                  );
+                },
+                child: _safeAsset(
+                  path: iconPath,
+                  width: 22,
+                  height: 22,
+                  fallbackIcon: fallbackIcon,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                shortLabel,
+                style: textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                showTotalOnly ? '$current' : '$shownCurrent / $safeTarget',
+                style: textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _buildFilledGauge(
-              begin: begin,
-              end: end,
-              color: color,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Text(trailingText),
+          const SizedBox(height: 6),
+          _buildFilledGauge(begin: begin, end: end, color: color),
         ],
       ),
     );
@@ -614,79 +627,100 @@ class _GrowthCardState extends State<GrowthCard> with TickerProviderStateMixin {
     final int? nextWater = _state.nextWater;
     final int? nextSun = _state.nextSun;
 
+    final String? goalLabel = switch (_state.stage) {
+      GrowthStage.seed => '새싹까지',
+      GrowthStage.sprout => '꽃까지',
+      GrowthStage.flower => null,
+    };
+
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
         color: scheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(28),
       ),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 20, 16),
       child: Column(
         children: <Widget>[
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
               _buildCharacter(),
-              const SizedBox(width: 12),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Text(
-                      _state.characterName,
-                      style: textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                    Row(
+                      children: <Widget>[
+                        Text(
+                          _state.characterName,
+                          style: textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: scheme.primary,
+                          ),
+                        ),
+                        if (goalLabel != null) ...<Widget>[
+                          const Spacer(),
+                          Text(
+                            goalLabel,
+                            style: textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: scheme.primary,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                    const SizedBox(height: 8),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
+                    const SizedBox(height: 10),
+                    if (isFlower || nextWater != null)
+                      _buildGaugeRow(
+                        semanticsLabel: '물방울',
+                        iconPath: 'assets/characters/water.png',
+                        fallbackIcon: Icons.water_drop,
+                        color: const Color(0xFF5B9BD5),
+                        current: _state.water,
+                        target: isFlower ? null : nextWater,
+                        begin: _prevWaterRatio,
+                        end: isFlower ? 1.0 : _state.waterRatio,
+                        iconScale: _waterIconScale,
+                        showTotalOnly: isFlower,
                       ),
-                      decoration: BoxDecoration(
-                        color: scheme.surface,
-                        borderRadius: BorderRadius.circular(12),
+                    const SizedBox(height: 10),
+                    if (isFlower || nextSun != null)
+                      _buildGaugeRow(
+                        semanticsLabel: '햇살',
+                        iconPath: 'assets/characters/sun.png',
+                        fallbackIcon: Icons.wb_sunny,
+                        color: const Color(0xFFE8B83A),
+                        current: _state.sun,
+                        target: isFlower ? null : nextSun,
+                        begin: _prevSunRatio,
+                        end: isFlower ? 1.0 : _state.sunRatio,
+                        iconScale: _sunIconScale,
+                        showTotalOnly: isFlower,
                       ),
-                      child: Text(bubbleText, style: textTheme.bodyMedium),
-                    ),
                   ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 14),
-          if (isFlower || nextWater != null)
-            _buildGaugeRow(
-              semanticsLabel: '물방울',
-              iconPath: 'assets/characters/water.png',
-              fallbackIcon: Icons.water_drop,
-              color: const Color(0xFF4FC3F7),
-              current: _state.water,
-              target: isFlower ? null : nextWater,
-              begin: _prevWaterRatio,
-              end: isFlower ? 1.0 : _state.waterRatio,
-              iconScale: _waterIconScale,
-              showTotalOnly: isFlower,
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
             ),
-          const SizedBox(height: 10),
-          if (isFlower || nextSun != null)
-            _buildGaugeRow(
-              semanticsLabel: '햇살',
-              iconPath: 'assets/characters/sun.png',
-              fallbackIcon: Icons.wb_sunny,
-              color: const Color(0xFFFFB74D),
-              current: _state.sun,
-              target: isFlower ? null : nextSun,
-              begin: _prevSunRatio,
-              end: isFlower ? 1.0 : _state.sunRatio,
-              iconScale: _sunIconScale,
-              showTotalOnly: isFlower,
-            ),
+            child: Text(bubbleText, style: textTheme.bodyMedium),
+          ),
           if (isFlower) ...<Widget>[
             const SizedBox(height: 12),
-            _buildFlowerBody(),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: _buildFlowerBody(),
+            ),
           ],
         ],
       ),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'age_picker.dart';
+import 'chatbot/chatbot_screen.dart';
 import 'contact_bar.dart';
 import 'contact_sheet.dart';
 import 'data/age_repository.dart';
@@ -14,10 +15,12 @@ import 'data/report_repository.dart';
 import 'data/reward_repository.dart';
 import 'home_page.dart';
 import 'models/age_band.dart';
+import 'models/growth.dart';
 import 'persona/persona.dart';
 import 'persona/persona_picker.dart';
 import 'support_page.dart';
 import 'teacher_sheet.dart';
+import 'theme/stage_theme.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({
@@ -51,9 +54,11 @@ class _AppShellState extends State<AppShell> {
 
   StreamSubscription<Persona?>? _personaSub;
   StreamSubscription<AgeBand?>? _ageSub;
+  StreamSubscription<GrowthState>? _growthSub;
 
   Persona? _persona;
   AgeBand? _ageBand;
+  GrowthStage _stage = GrowthStage.seed;
 
   bool _personaReady = false;
   bool _ageReady = false;
@@ -77,6 +82,19 @@ class _AppShellState extends State<AppShell> {
         actions: growth,
       )..start();
     }
+
+    // 캐릭터 단계(움이→싹이→봄이)에 맞춰 화면 색을 바꾼다. 오류가 나도 지금 색을 유지한다.
+    _growthSub = _growthRepository.watch().listen(
+      (GrowthState value) {
+        if (!mounted || value.stage == _stage) {
+          return;
+        }
+        setState(() {
+          _stage = value.stage;
+        });
+      },
+      onError: (_, _) {},
+    );
 
     _personaSub = _personaRepository.watch().listen(
       (Persona? value) {
@@ -123,6 +141,7 @@ class _AppShellState extends State<AppShell> {
   void dispose() {
     _personaSub?.cancel();
     _ageSub?.cancel();
+    _growthSub?.cancel();
     unawaited(_rewardSync?.dispose());
     super.dispose();
   }
@@ -145,9 +164,27 @@ class _AppShellState extends State<AppShell> {
           band: age,
           persona: persona,
           cats: _cats,
+          stage: _stage,
           report: _reportRepository,
           onChangeBand: () {
             unawaited(_openAgePicker(age));
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openChatbot() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatbotScreen(
+          cats: _cats,
+          stage: _stage,
+          onCrisis: () {
+            unawaited(_reportRepository.sendCrisisAlert());
+          },
+          onMood: (int mood) {
+            unawaited(_reportRepository.sendCheckin(mood));
           },
         ),
       ),
@@ -199,23 +236,105 @@ class _AppShellState extends State<AppShell> {
       );
     }
 
-    return Scaffold(
-      body: HomePage(
-        repository: _feedRepository,
-        growthRepository: _growthRepository,
-        reportRepository: _reportRepository,
-        personaRepository: _personaRepository,
-        persona: persona,
-        ageBand: age,
-        onCatsChanged: (List<String> cats) {
-          _cats = cats;
-        },
+    final StageTheme theme = StageTheme.of(_stage);
+
+    // extendBody: 본문이 떠 있는 바 뒤까지 이어져서, 바 둘레 여백으로 본문이 비친다.
+    return Theme(
+      data: theme.apply(Theme.of(context)),
+      child: Scaffold(
+        extendBody: true,
+        body: HomePage(
+          repository: _feedRepository,
+          growthRepository: _growthRepository,
+          reportRepository: _reportRepository,
+          personaRepository: _personaRepository,
+          persona: persona,
+          ageBand: age,
+          stage: _stage,
+          onCatsChanged: (List<String> cats) {
+            _cats = cats;
+          },
+        ),
+        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+        floatingActionButton: _ChatbotButton(
+          theme: theme,
+          onPressed: () {
+            unawaited(_openChatbot());
+          },
+        ),
+        bottomNavigationBar: ContactBar(
+          band: age,
+          onSlot: (BarSlot slot) {
+            unawaited(_handleSlot(slot, age, persona));
+          },
+        ),
       ),
-      bottomNavigationBar: ContactBar(
-        band: age,
-        onSlot: (BarSlot slot) {
-          unawaited(_handleSlot(slot, age, persona));
-        },
+    );
+  }
+}
+
+/// 오른쪽 아래 챗봇 버튼. 떠 있는 하단 바 위쪽에 자리 잡는다.
+class _ChatbotButton extends StatelessWidget {
+  const _ChatbotButton({required this.theme, required this.onPressed});
+
+  final StageTheme theme;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: '이야기하기',
+      excludeSemantics: true,
+      child: SizedBox(
+        width: 76,
+        height: 76,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            Positioned.fill(
+              child: Material(
+                color: theme.header,
+                shape: const CircleBorder(),
+                elevation: 6,
+                shadowColor: Colors.black54,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: onPressed,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Image.asset(
+                      theme.characterAsset,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) =>
+                          const Icon(Icons.chat_bubble, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: -2,
+              right: -2,
+              child: IgnorePointer(
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: theme.header, width: 2),
+                  ),
+                  child: Icon(
+                    Icons.chat_bubble_outline,
+                    size: 15,
+                    color: theme.header,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

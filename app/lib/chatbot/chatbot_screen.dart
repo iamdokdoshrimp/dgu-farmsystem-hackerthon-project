@@ -4,6 +4,8 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../models/growth.dart';
+import '../theme/stage_theme.dart';
 import 'chatbot_data.dart';
 import 'text_matcher.dart';
 
@@ -13,10 +15,12 @@ class ChatbotScreen extends StatefulWidget {
     required this.cats,
     required this.onCrisis,
     this.onMood,
+    this.stage = GrowthStage.seed,
   });
   final List<String> cats; // 현재 받은 카테고리 키 목록. 예: ["mind","school"]
   final VoidCallback onCrisis; // 위기 단어가 입력되면 호출
   final ValueChanged<int>? onMood; // 오늘 기분을 골랐을 때 1~5 로 호출(기록용, 없어도 된다)
+  final GrowthStage stage; // 캐릭터 단계. 이름과 화면 색을 정한다
 
   @override
   State<ChatbotScreen> createState() => _ChatbotScreenState();
@@ -266,31 +270,78 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
 
   // ------------------------------------------------------------ 화면
 
+  String get _characterName {
+    switch (widget.stage) {
+      case GrowthStage.seed:
+        return '움이';
+      case GrowthStage.sprout:
+        return '싹이';
+      case GrowthStage.flower:
+        return '봄이';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final data = _data;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(data == null ? '' : data.templates.text('title')),
-      ),
-      body: data == null
-          ? const Center(child: CircularProgressIndicator())
-          : SafeArea(
-              child: Column(
-                children: [
-                  Expanded(
-                    child: ListView.builder(
-                      controller: _scroll,
-                      padding: const EdgeInsets.all(12),
-                      itemCount: _messages.length,
-                      itemBuilder: (context, i) => _buildMessage(_messages[i]),
-                    ),
-                  ),
-                  if (_choices.isNotEmpty) _buildChoices(),
-                  _buildInput(),
-                ],
+    final theme = StageTheme.of(widget.stage);
+
+    // 이 화면은 홈 위에 새로 열리므로, 홈과 같은 단계 색을 여기서 다시 입힌다.
+    return Theme(
+      data: theme.apply(Theme.of(context)),
+      child: Scaffold(
+        backgroundColor: theme.soft,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: Border(bottom: BorderSide(color: theme.card)),
+          titleSpacing: 0,
+          title: Row(
+            children: [
+              Image.asset(
+                theme.characterAsset,
+                width: 40,
+                height: 40,
+                errorBuilder: (_, _, _) => const SizedBox(width: 40, height: 40),
               ),
-            ),
+              const SizedBox(width: 10),
+              Text(
+                _characterName,
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+              ),
+              if (data != null) ...[
+                const SizedBox(width: 8),
+                Text(
+                  data.templates.text('title'),
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: theme.accent,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        body: data == null
+            ? const Center(child: CircularProgressIndicator())
+            : SafeArea(
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: ListView.builder(
+                        controller: _scroll,
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                        itemCount: _messages.length,
+                        itemBuilder: (context, i) => _buildMessage(_messages[i]),
+                      ),
+                    ),
+                    if (_choices.isNotEmpty) _buildChoices(),
+                    _buildInput(),
+                  ],
+                ),
+              ),
+      ),
     );
   }
 
@@ -330,20 +381,21 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
       alignment: isBot ? Alignment.centerLeft : Alignment.centerRight,
       child: Container(
         margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         constraints: BoxConstraints(
           maxWidth: MediaQuery.of(context).size.width * 0.8,
         ),
         decoration: BoxDecoration(
-          color: isBot ? scheme.surfaceContainerHighest : scheme.primaryContainer,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(16),
-            topRight: const Radius.circular(16),
-            bottomLeft: Radius.circular(isBot ? 4 : 16),
-            bottomRight: Radius.circular(isBot ? 16 : 4),
-          ),
+          color: isBot ? Colors.white : scheme.primary,
+          border: isBot ? Border.all(color: scheme.primaryContainer, width: 1.5) : null,
+          borderRadius: BorderRadius.circular(22),
         ),
-        child: content,
+        child: isBot
+            ? content
+            : DefaultTextStyle.merge(
+                style: const TextStyle(color: Colors.white),
+                child: content,
+              ),
       ),
     );
   }
@@ -390,16 +442,29 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   }
 
   Widget _buildChoices() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        alignment: WrapAlignment.center,
+        spacing: 10,
+        runSpacing: 10,
         children: [
           for (final c in _choices)
             ActionChip(
-              label: Text(c.label, style: const TextStyle(fontSize: 15)),
+              label: Text(
+                c.label,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: scheme.primary,
+                ),
+              ),
+              backgroundColor: Colors.white,
+              side: BorderSide(color: scheme.primary, width: 1.8),
+              shape: const StadiumBorder(),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               onPressed: c.onTap,
             ),
         ],
@@ -408,8 +473,10 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   }
 
   Widget _buildInput() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: Row(
         children: [
           Expanded(
@@ -423,7 +490,14 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               enableIMEPersonalizedLearning: false,
               decoration: InputDecoration(
                 hintText: _t.text('input_hint'),
-                border: const OutlineInputBorder(),
+                filled: true,
+                fillColor: scheme.primaryContainer,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(28),
+                  borderSide: BorderSide.none,
+                ),
                 isDense: true,
               ),
             ),

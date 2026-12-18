@@ -7,6 +7,7 @@ import 'contact_sheet.dart';
 import 'data/contacts.dart';
 import 'data/report_repository.dart';
 import 'models/age_band.dart';
+import 'models/growth.dart';
 import 'persona/persona.dart';
 import 'widgets/haru_face.dart';
 
@@ -16,6 +17,7 @@ class SupportPage extends StatelessWidget {
     required this.band,
     required this.persona,
     required this.cats,
+    this.stage = GrowthStage.seed,
     required this.report,
     required this.onChangeBand,
     this.extraSections = const <Widget>[],
@@ -24,6 +26,7 @@ class SupportPage extends StatelessWidget {
   final AgeBand band;
   final Persona persona;
   final List<String> cats;
+  final GrowthStage stage;
   final ReportRepository report;
   final VoidCallback onChangeBand;
   final List<Widget> extraSections;
@@ -64,6 +67,7 @@ class SupportPage extends StatelessWidget {
                   MaterialPageRoute<void>(
                     builder: (_) => ChatbotScreen(
                       cats: cats,
+                      stage: stage,
                       onCrisis: () {
                         unawaited(report.sendCrisisAlert());
                       },

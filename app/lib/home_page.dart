@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-import 'chatbot/chatbot_screen.dart';
 import 'data/feed_repository.dart';
 import 'data/growth_repository.dart';
 import 'data/persona_repository.dart';
@@ -14,10 +14,12 @@ import 'models/age_band.dart';
 import 'models/categories.dart';
 import 'models/feed_card.dart';
 import 'models/feed_merge.dart';
+import 'models/growth.dart';
 import 'mood_row.dart';
 import 'persona/persona.dart';
 import 'persona/persona_picker.dart';
 import 'resources_page.dart';
+import 'theme/stage_theme.dart';
 import 'widgets/haru_face.dart';
 
 class HomePage extends StatefulWidget {
@@ -29,6 +31,7 @@ class HomePage extends StatefulWidget {
     this.personaRepository,
     this.persona = Persona.friendly,
     this.ageBand = AgeBand.highElem,
+    this.stage = GrowthStage.seed,
     this.onCatsChanged,
   });
 
@@ -38,6 +41,7 @@ class HomePage extends StatefulWidget {
   final PersonaRepository? personaRepository;
   final Persona persona;
   final AgeBand ageBand;
+  final GrowthStage stage; // 헤더·카드 색과 인사말의 캐릭터 이름을 정한다
   final ValueChanged<List<String>>? onCatsChanged;
 
   @override
@@ -137,71 +141,11 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Widget _buildTalkCard(Persona persona) {
-    final String name = personaInfo(persona).name;
-
-    return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => ChatbotScreen(
-                cats: _cats,
-                onCrisis: () {
-                  unawaited(_report.sendCrisisAlert());
-                },
-                onMood: (int mood) {
-                  unawaited(_report.sendCheckin(mood));
-                },
-              ),
-            ),
-          );
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: <Widget>[
-              HaruFace(
-                kind: _faceKindForPersona(persona),
-                size: 56,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      '나랑 이야기할래?',
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text('$name랑 이야기해요'),
-                  ],
-                ),
-              ),
-              const Icon(Icons.chevron_right),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  List<Widget> _buildFeedWidgets() {
+  List<Widget> _buildFeedWidgets(StageTheme theme) {
     if (_feedErrorMessage != null) {
       return <Widget>[
-        const SizedBox(height: 8),
-        Center(
-          child: Text(
-            _feedErrorMessage!,
-            textAlign: TextAlign.center,
-          ),
-        ),
+        const SizedBox(height: 22),
+        Center(child: Text(_feedErrorMessage!, textAlign: TextAlign.center)),
       ];
     }
 
@@ -209,87 +153,188 @@ class _HomePageState extends State<HomePage> {
 
     if (mergedCards.isEmpty) {
       return const <Widget>[
-        SizedBox(height: 8),
-        Center(
-          child: Text(
-            '아직 새로운 소식이 없어요',
-            textAlign: TextAlign.center,
-          ),
-        ),
+        SizedBox(height: 22),
+        Center(child: Text('아직 새로운 소식이 없어요', textAlign: TextAlign.center)),
       ];
     }
 
     final TextTheme textTheme = Theme.of(context).textTheme;
     return <Widget>[
-      const SizedBox(height: 8),
+      const SizedBox(height: 22),
+      Text(
+        '새로 온 안내 ${mergedCards.length}개',
+        style: textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 12),
       for (int index = 0; index < mergedCards.length; index++) ...<Widget>[
         _FeedTile(
           card: mergedCards[index],
           stripColor: _levelStripColor(mergedCards[index].level),
           textTheme: textTheme,
           formatDateTime: _formatDateTime,
+          theme: theme,
         ),
         if (index != mergedCards.length - 1) const SizedBox(height: 12),
       ],
     ];
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final Persona persona = widget.persona;
+  static const List<String> _weekdays = <String>[
+    '월요일',
+    '화요일',
+    '수요일',
+    '목요일',
+    '금요일',
+    '토요일',
+    '일요일',
+  ];
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: '말투 바꾸기',
-          onPressed: () {
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => PersonaPickerPage(
-                  repository: _personaRepository,
-                  initial: persona,
+  String _characterName(GrowthStage stage) {
+    switch (stage) {
+      case GrowthStage.seed:
+        return '움이';
+      case GrowthStage.sprout:
+        return '싹이';
+      case GrowthStage.flower:
+        return '봄이';
+    }
+  }
+
+  Widget _headerIcon({
+    required String tooltip,
+    required VoidCallback onPressed,
+    required Widget icon,
+  }) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        backgroundColor: Colors.white.withValues(alpha: 0.18),
+        foregroundColor: Colors.white,
+        minimumSize: const Size(44, 44),
+      ),
+      icon: icon,
+    );
+  }
+
+  Widget _buildHeader(StageTheme theme, Persona persona) {
+    final DateTime now = DateTime.now();
+    final String date =
+        '${now.month}월 ${now.day}일 ${_weekdays[now.weekday - 1]}';
+    final TextTheme textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: theme.header,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(36)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        MediaQuery.paddingOf(context).top + 12,
+        20,
+        64, // 아래 캐릭터 카드가 이 만큼 겹쳐 올라온다
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  date,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            );
-          },
-          icon: HaruFace(
-            kind: _faceKindForPersona(persona),
-            size: 32,
-            semanticsLabel: null,
-          ),
-        ),
-        title: const Text('하루'),
-        actions: <Widget>[
-          IconButton(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const DisguisePage(),
+              _headerIcon(
+                tooltip: '말투 바꾸기',
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => PersonaPickerPage(
+                        repository: _personaRepository,
+                        initial: persona,
+                      ),
+                    ),
+                  );
+                },
+                icon: HaruFace(
+                  kind: _faceKindForPersona(persona),
+                  size: 28,
+                  semanticsLabel: null,
                 ),
-              );
-            },
-            icon: const Icon(Icons.wb_sunny_outlined),
-            tooltip: '날씨',
+              ),
+              const SizedBox(width: 8),
+              _headerIcon(
+                tooltip: '날씨',
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const DisguisePage(),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.wb_sunny_outlined),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${_characterName(widget.stage)}랑\n오늘 뭐 할까?',
+            style: textTheme.headlineMedium?.copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              height: 1.25,
+            ),
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        children: <Widget>[
-          GrowthCard(
-            repository: widget.growthRepository,
-            speech: greetingFor(persona, DateTime.now()),
-          ),
-          const SizedBox(height: 12),
-          MoodRow(
-            onPick: (int mood) {
-              unawaited(_report.sendCheckin(mood));
-            },
-          ),
-          const SizedBox(height: 12),
-          _buildTalkCard(persona),
-          ..._buildFeedWidgets(),
-        ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Persona persona = widget.persona;
+    final StageTheme theme = StageTheme.of(widget.stage);
+    final EdgeInsets inset = MediaQuery.paddingOf(context);
+
+    // 진한 헤더 위라 상태바(시간·배터리)를 흰색으로 둔다.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        body: ListView(
+          padding: EdgeInsets.zero,
+          children: <Widget>[
+            _buildHeader(theme, persona),
+            // 헤더 위로 48 만큼 겹쳐 올린다. 아래 여백(바·챗봇 버튼이 가리는 만큼)도 같이 둔다.
+            Transform.translate(
+              offset: const Offset(0, -48),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, inset.bottom + 96),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    GrowthCard(
+                      repository: widget.growthRepository,
+                      speech: greetingFor(persona, DateTime.now()),
+                    ),
+                    const SizedBox(height: 14),
+                    MoodRow(
+                      onPick: (int mood) {
+                        unawaited(_report.sendCheckin(mood));
+                      },
+                    ),
+                    ..._buildFeedWidgets(theme),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -301,20 +346,39 @@ class _FeedTile extends StatelessWidget {
     required this.stripColor,
     required this.textTheme,
     required this.formatDateTime,
+    required this.theme,
   });
 
   final FeedCard card;
-  final Color stripColor;
+  final Color stripColor; // 소식의 급한 정도를 알려 주는 작은 점 색
   final TextTheme textTheme;
   final String Function(DateTime) formatDateTime;
+  final StageTheme theme;
+
+  IconData _iconFor(String cat) {
+    switch (cat) {
+      case 'emergency':
+        return Icons.support_agent;
+      case 'safety':
+        return Icons.shield_outlined;
+      case 'mind':
+        return Icons.favorite_border;
+      case 'school':
+        return Icons.school_outlined;
+      case 'life':
+        return Icons.home_outlined;
+      default:
+        return Icons.info_outline;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(14),
+      color: theme.card,
+      borderRadius: BorderRadius.circular(24),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(24),
         onTap: () {
           if (card.cat == 'emergency') {
             showEmergencySheet(context);
@@ -327,48 +391,70 @@ class _FeedTile extends StatelessWidget {
             ),
           );
         },
-        child: IntrinsicHeight(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Container(
-                width: 8,
+                width: 52,
+                height: 52,
                 decoration: BoxDecoration(
-                  color: stripColor,
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(14),
-                    bottomLeft: Radius.circular(14),
-                  ),
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
                 ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        catLabel(card.cat),
-                        style: textTheme.titleMedium,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: <Widget>[
+                    Icon(_iconFor(card.cat), color: theme.accent, size: 26),
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: stripColor,
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                      if (card.count >= 2) ...<Widget>[
-                        const SizedBox(height: 4),
-                        Text(
-                          '소식 ${card.count}개',
-                          style: textTheme.labelSmall,
-                        ),
-                      ],
-                      if (card.createdAt != null) ...<Widget>[
-                        const SizedBox(height: 6),
-                        Text(
-                          formatDateTime(card.createdAt!),
-                          style: textTheme.bodySmall,
-                        ),
-                      ],
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      catLabel(card.cat),
+                      style: textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (card.count >= 2) ...<Widget>[
+                      const SizedBox(height: 4),
+                      Text(
+                        '소식 ${card.count}개',
+                        style: textTheme.labelMedium?.copyWith(
+                          color: theme.accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                    if (card.createdAt != null) ...<Widget>[
+                      const SizedBox(height: 4),
+                      Text(
+                        formatDateTime(card.createdAt!),
+                        style: textTheme.bodySmall?.copyWith(
+                          color: theme.accent,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: theme.accent),
             ],
           ),
         ),
