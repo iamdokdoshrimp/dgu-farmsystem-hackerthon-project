@@ -9,7 +9,6 @@ import {
   ChevronRight,
   CircleAlert,
   ClipboardList,
-  FileText,
   GitCompareArrows,
   History,
   LockKeyhole,
@@ -34,7 +33,7 @@ import { allChanges, CHANGE_LABEL, compareWithHistory, stanceTimeline, type Cell
 import { HaruFace } from "./haru-face";
 import { findSupportingContext } from "@/lib/local-detect/context";
 
-const CLIENT_COLORS = ["#186b53", "#c0542b", "#5b6fb5", "#b58a1b", "#8a4fa3", "#2a8a9c"]; // 달력에서 피상담자를 구분하는 색
+const CLIENT_COLORS = ["#1f4f7b", "#c0542b", "#5b9bd5", "#b58a1b", "#8a4fa3", "#2a8a9c"]; // 달력에서 피상담자를 구분하는 색
 const colorOf = (index: number) => CLIENT_COLORS[index % CLIENT_COLORS.length];
 const EXAMPLE_NOTE = [
   "집에 다시 돌아가기 두렵다고 말했다. 보호자가 등을 때리고 큰 소리로 위협했다고 했다.",
@@ -43,15 +42,17 @@ const EXAMPLE_NOTE = [
 ].join("\n\n");
 
 const NAVIGATION = [
-  { id: "journal", label: "상담 일지", icon: FileText },
-  { id: "clients", label: "피상담자·달력", icon: CalendarDays },
-  { id: "history", label: "최근 일지", icon: History },
-  { id: "compare", label: "진술 변화 확인", icon: GitCompareArrows },
-  { id: "growth", label: "성장 주기", icon: Sprout },
-  { id: "checkins", label: "기분 체크인", icon: Activity },
+  { id: "home", label: "홈" },
+  { id: "journal", label: "상담 일지" },
+  { id: "clients", label: "피상담자·달력" },
+  { id: "history", label: "최근 일지" },
+  { id: "compare", label: "진술 변화" },
+  { id: "growth", label: "성장 주기" },
+  { id: "checkins", label: "기분 체크인" },
 ] as const;
 
 const PAGE_HEADING: Record<string, { title: string; description: string }> = {
+  home: { title: "", description: "" }, // 홈은 인사말과 요약을 따로 그린다
   journal: { title: "상담 일지", description: "상담 내용을 입력하고, 확인이 필요한 신호를 검토해 보세요." },
   clients: { title: "피상담자·달력", description: "피상담자별 마지막 상담일을 확인하고, 달력에서 상담 기록을 날짜별로 볼 수 있어요." },
   history: { title: "최근 일지", description: "일지를 누르면 감지 결과와 앱으로 보낸 카드를 볼 수 있어요. 원문도 함께 저장돼 있어요." },
@@ -282,7 +283,7 @@ function SessionDetail({ session }: { session: SessionDoc }) {
   );
 }
 
-function RecentSessions({ sessions }: { sessions: SessionDoc[] }) {
+function RecentSessions({ sessions, focusId }: { sessions: SessionDoc[]; focusId: string | null }) {
   return (
     <section className="panel" id="history" aria-labelledby="history-heading">
       <div className="panel-heading">
@@ -294,8 +295,9 @@ function RecentSessions({ sessions }: { sessions: SessionDoc[] }) {
           {sessions.map((session) => {
             const preview = Array.from(session.note.trim());
             return (
-              <li key={session.id}>
-                <details className="history-item">
+              <li key={session.id} id={`session-${session.id}`}>
+                {/* 홈·피상담자 목록에서 넘어온 일지는 펼쳐 둔다. 바뀔 때만 다시 만들어 직접 접고 펼친 상태를 건드리지 않는다. */}
+                <details className="history-item" key={`${session.id}-${focusId === session.id}`} open={focusId === session.id || undefined}>
                   <summary>
                     <div className="history-meta">
                       <Timestamp value={session.createdAt} />
@@ -491,6 +493,94 @@ function GrowthPanel({ clientId, alias, rewards, failed }: { clientId: string; a
   );
 }
 
+// 성장 단계별 색(앱의 움이·싹이·봄이 색과 같다). 피상담자마다 다른 색 얼굴을 쓰면 목록에서 구분하기 쉽다.
+const FACES = [
+  { src: "/characters/seed_smile.png", bg: "#fbe6d8" },
+  { src: "/characters/sprout_smile.png", bg: "#eaf2e1" },
+  { src: "/characters/flower_smile.png", bg: "#fbe8ee" },
+];
+
+/** 홈: 오늘 상담한 피상담자와 승인 기다리는 일지. 실제 일지 데이터로만 만든다. */
+function HomePanels({ today, clients, sessions, onOpenClient, onOpenSession }: {
+  today: string;
+  clients: ClientDoc[];
+  sessions: SessionDoc[];
+  onOpenClient: (clientId: string) => void;
+  onOpenSession: (clientId: string, sessionId: string) => void;
+}) {
+  const aliasOf = (clientId: string) => clients.find(({ id }) => id === clientId)?.alias ?? "알 수 없음";
+  const todays = sessions.filter((session) => counselDateOf(session) === today).toSorted((a, b) => a.createdAt - b.createdAt);
+  const waiting = sessions.filter(({ status }) => status === "pending").toSorted((a, b) => b.createdAt - a.createdAt);
+  const hasCrisis = (session: SessionDoc) => session.detected.some(({ kind, level }) => kind === "candidate" && level === 3);
+  const time = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Seoul" });
+  const faceOf = (clientId: string) => FACES[Math.max(0, clients.findIndex(({ id }) => id === clientId)) % FACES.length];
+
+  return (
+    <div className="home-grid">
+      <section className="panel" aria-labelledby="today-heading">
+        <div className="panel-heading">
+          <h2 id="today-heading">오늘 상담</h2>
+          <button type="button" className="panel-link" onClick={() => { window.location.hash = "clients"; }}>전체 일정 보기</button>
+        </div>
+        {todays.length ? (
+          <ol className="today-list">
+            {todays.map((session) => {
+              const face = faceOf(session.clientId);
+              const codes = session.approved.length ? session.approved : session.detected.filter(({ kind }) => kind === "candidate");
+              return (
+                <li key={session.id}>
+                  <button type="button" className="today-item" aria-label={`${aliasOf(session.clientId)} 상담 일지 열기`}
+                    onClick={() => onOpenSession(session.clientId, session.id)}>
+                    <span className="avatar-face" style={{ background: face.bg }}><Image src={face.src} alt="" width={40} height={40} /></span>
+                    <span className="today-main">
+                      <strong>{aliasOf(session.clientId)}</strong>
+                      <small>일지 {sessions.filter(({ clientId }) => clientId === session.clientId).length}편 · {session.status === "approved" ? "승인됨" : "승인 대기"}</small>
+                      <span className="chip-row">
+                        {codes.length ? codes.map(({ code }, index) => <span className="chip" key={`${code}-${index}`}>{CODE_LABEL[code]}</span>)
+                          : <span className="chip">감지된 항목 없음</span>}
+                      </span>
+                    </span>
+                    <span className="today-time">{time.format(session.createdAt)}</span>
+                    <ChevronRight className="today-arrow" aria-hidden="true" />
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
+          <div className="empty-text with-character">
+            <Image src="/characters/seed_smile.png" alt="" width={64} height={64} />
+            <span>오늘 기록한 상담이 없어요.</span>
+          </div>
+        )}
+      </section>
+
+      <section className="panel" aria-labelledby="waiting-heading">
+        <div className="panel-heading">
+          <h2 id="waiting-heading">승인 기다리는 일지</h2>
+        </div>
+        {waiting.length ? (
+          <ol className="waiting-list">
+            {waiting.slice(0, 5).map((session) => (
+              <li className="waiting-item" key={session.id}>
+                <div>
+                  <strong>{aliasOf(session.clientId)} {hasCrisis(session) && <span className="badge level-3">긴급</span>}</strong>
+                  <small><Timestamp value={session.createdAt} /></small>
+                </div>
+                <button type="button" className="primary-button" onClick={() => onOpenSession(session.clientId, session.id)}>확인</button>
+              </li>
+            ))}
+          </ol>
+        ) : <p className="all-done">승인 기다리는 일지가 없어요.</p>}
+        {waiting.length > 5 && <p className="all-done">이 밖에 {waiting.length - 5}건이 더 있어요.</p>}
+        <p className="all-done">
+          <button type="button" className="panel-link" onClick={() => { const first = clients[0]; if (first) onOpenClient(first.id); }}>새 일지 쓰러 가기</button>
+        </p>
+      </section>
+    </div>
+  );
+}
+
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const longDate = new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "long", day: "numeric", weekday: "short", timeZone: "UTC" });
 const parseDate = (date: string) => { const [y, m, d] = date.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
@@ -618,7 +708,7 @@ function ClientsPanel({ today, clients, sessions, selectedId, onSelect, onOpenSe
             return (
               <li key={client.id}>
                 <button type="button" className={`client-row${client.id === selectedId ? " selected" : ""}`}
-                  aria-pressed={client.id === selectedId} onClick={() => onSelect(client.id)}>
+                  aria-label={`${client.alias}의 일지 보기`} onClick={() => onOpenSessions(client.id)}>
                   <span className="client-dot" style={{ background: colorOf(index) }} aria-hidden="true" />
                   <span className="client-main">
                     <strong>{client.alias}</strong>
@@ -758,7 +848,8 @@ export default function Home() {
   const [rewardData, setRewardData] = useState<ForClient<RewardDoc>>({ clientId: "", items: [] });
   const [requestsFailed, setRequestsFailed] = useState(false);
   const [rewardsFailed, setRewardsFailed] = useState(false);
-  const [activeSection, setActiveSection] = useState("journal");
+  const [activeSection, setActiveSection] = useState("home");
+  const [focusSessionId, setFocusSessionId] = useState<string | null>(null); // 홈에서 눌러 넘어온 일지(최근 일지에서 펼쳐 둔다)
   const noteInput = useRef<HTMLTextAreaElement>(null);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
 
@@ -771,7 +862,7 @@ export default function Home() {
     ];
     const updateNavigation = () => {
       const id = window.location.hash.slice(1);
-      setActiveSection(NAVIGATION.some((item) => item.id === id) ? id : "journal");
+      setActiveSection(NAVIGATION.some((item) => item.id === id) ? id : "home");
       window.scrollTo({ top: 0 });
     };
     updateNavigation();
@@ -829,6 +920,17 @@ export default function Home() {
   function openClient(id: string) {
     selectClient(id);
     window.location.hash = "journal";
+  }
+
+  /** 피상담자·일지를 골라 최근 일지로 간다. sessionId 가 있으면 그 일지를 펼쳐서 보여 준다. */
+  function openHistory(id: string, sessionId: string | null = null) {
+    selectClient(id);
+    setFocusSessionId(sessionId);
+    window.location.hash = "history";
+    if (sessionId) {
+      // 탭이 바뀌어 일지가 그려진 다음 그 위치로 스크롤한다
+      setTimeout(() => document.getElementById(`session-${sessionId}`)?.scrollIntoView({ block: "center" }), 150);
+    }
   }
 
   function selectClient(id: string) {
@@ -894,38 +996,59 @@ export default function Home() {
     });
   }
 
+  const isHome = activeSection === "home";
+  const todayCount = todayDate ? allSessions.filter((session) => counselDateOf(session) === todayDate).length : 0;
+  const waitingCount = allSessions.filter(({ status }) => status === "pending").length;
+  const crisisCount = alerts.length + allSessions.filter((session) => session.status === "pending"
+    && session.detected.some(({ kind, level }) => kind === "candidate" && level === 3)).length;
+  const heading = isHome
+    ? { title: "상담사님, 안녕하세요", description: `오늘 상담 ${todayCount}건, 승인 기다리는 일지 ${waitingCount}건이 있어요.` }
+    : PAGE_HEADING[activeSection];
+
   return (
     <div className="workspace">
-      <aside className="sidebar">
-        <a className="brand" href="#journal">
-          <span className="brand-icon"><Image src="/characters/sprout_smile.png" alt="" width={36} height={36} priority /></span>
-          <span><strong>마음이음</strong><small>상담사 워크스페이스</small></span>
-        </a>
-        <nav className="navigation" aria-label="작업 공간">
-          {NAVIGATION.map(({ id, label, icon: Icon }) => (
-            <a key={id} href={`#${id}`} aria-current={activeSection === id ? "location" : undefined}>
-              <Icon /><span>{label}</span>
-              {activeSection === id && <ChevronRight className="nav-arrow" />}
+      <header className="hero">
+        <div className="hero-inner">
+          <div className="topnav">
+            <a className="brand" href="#home">
+              <Image src="/brand/logo.png" alt="" width={34} height={37} priority />
+              <strong>그로미</strong>
             </a>
-          ))}
-        </nav>
-        <div className="sidebar-footer"><ShieldCheck /> <span>브라우저 내 분석</span></div>
-      </aside>
+            <nav className="navigation" aria-label="작업 공간">
+              {NAVIGATION.map(({ id, label }) => (
+                <a key={id} href={`#${id}`} aria-current={activeSection === id ? "location" : undefined}>{label}</a>
+              ))}
+            </nav>
+            <div className="nav-user">
+              <label className="client-select">
+                <UserRound aria-hidden="true" />
+                <span className="sr-only">피상담자 선택</span>
+                <select value={clientId} onChange={(event) => selectClient(event.target.value)}>
+                  {clients.map(({ id, alias }) => <option key={id} value={id}>{alias}</option>)}
+                  {/* 목록에 없는 피상담자의 일지를 열었을 때, 선택칸이 다른 사람 이름을 보여 주지 않게 한다 */}
+                  {!clients.some(({ id }) => id === clientId) && <option value={clientId}>알 수 없음</option>}
+                </select>
+              </label>
+              <span className="demo-badge"><span /> {isLive ? "Firebase 연결됨" : "데모 모드"}</span>
+            </div>
+          </div>
+          <div className={`hero-body${isHome ? "" : " compact"}`}>
+            <h1>{heading.title}</h1>
+            <p>{heading.description}</p>
+          </div>
+        </div>
+      </header>
 
       <div className="workspace-content">
-        <header className="topbar">
-          <div className="breadcrumb"><span>상담 관리</span><ChevronRight /><strong>{PAGE_HEADING[activeSection].title}</strong></div>
-          <label className="client-select">
-            <UserRound aria-hidden="true" />
-            <span className="sr-only">피상담자 선택</span>
-            <select value={clientId} onChange={(event) => selectClient(event.target.value)}>
-              {clients.map(({ id, alias }) => <option key={id} value={id}>{alias}</option>)}
-            </select>
-          </label>
-          <span className="demo-badge"><span /> {isLive ? "Firebase 연결됨" : "데모 모드 (앱으로 전송되지 않음)"}</span>
-        </header>
+        <main className={`content${isHome ? "" : " plain"}`}>
+          {isHome && (
+            <div className="stat-row" role="group" aria-label="오늘 요약">
+              <div className="stat-card"><span>오늘 상담</span><strong>{todayCount}<small>건</small></strong></div>
+              <div className="stat-card accent"><span>승인 기다림</span><strong>{waitingCount}<small>건</small></strong></div>
+              <div className="stat-card danger"><span>위기 표시</span><strong>{crisisCount}<small>건</small></strong></div>
+            </div>
+          )}
 
-        <main className="content">
           {(showUrgent || alerts.length > 0) && (
             <div className="top-alerts" role="alert">
               {showUrgent && (
@@ -941,10 +1064,10 @@ export default function Home() {
             </div>
           )}
 
-          <div className="page-heading">
-            <h1>{PAGE_HEADING[activeSection].title}</h1>
-            <p>{PAGE_HEADING[activeSection].description}</p>
-          </div>
+          {isHome && todayDate && (
+            <HomePanels today={todayDate} clients={clients} sessions={allSessions}
+              onOpenClient={openClient} onOpenSession={openHistory} />
+          )}
 
           <div className="dashboard">
             {activeSection === "journal" && <>
@@ -1063,9 +1186,9 @@ export default function Home() {
             </>}
             {activeSection === "clients" && todayDate && (
               <ClientsPanel today={todayDate} clients={clients} sessions={allSessions} selectedId={clientId} listFailed={clientsFailed}
-                onSelect={selectClient} onOpenSessions={(id) => { selectClient(id); window.location.hash = "#history"; }} />
+                onSelect={selectClient} onOpenSessions={(id) => openHistory(id)} />
             )}
-            {activeSection === "history" && <RecentSessions sessions={sessions} />}
+            {activeSection === "history" && <RecentSessions sessions={sessions} focusId={focusSessionId} />}
             {activeSection === "compare" && <ComparePanel history={history} />}
             {activeSection === "growth" && <GrowthPanel clientId={clientId} alias={client.alias} rewards={rewards} failed={rewardsFailed} />}
             {activeSection === "checkins" && <><CheckinPanel checkins={checkins} /><RequestPanel requests={requests} failed={requestsFailed} /></>}
