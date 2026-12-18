@@ -410,6 +410,10 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
               controller: _input,
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => _onSubmit(),
+              // 아이가 쓴 글이 키보드 사전·자동완성에 남지 않게 한다.
+              enableSuggestions: false,
+              autocorrect: false,
+              enableIMEPersonalizedLearning: false,
               decoration: InputDecoration(
                 hintText: _t.text('input_hint'),
                 border: const OutlineInputBorder(),
