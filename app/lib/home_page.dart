@@ -4,17 +4,20 @@ import 'package:flutter/material.dart';
 
 import 'chatbot/chatbot_screen.dart';
 import 'data/feed_repository.dart';
+import 'data/growth_repository.dart';
 import 'disguise_page.dart';
 import 'emergency_sheet.dart';
+import 'growth_card.dart';
 import 'models/categories.dart';
 import 'models/feed_card.dart';
 import 'models/feed_merge.dart';
 import 'resources_page.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, this.repository});
+  const HomePage({super.key, this.repository, this.growthRepository});
 
   final FeedRepository? repository;
+  final GrowthRepository? growthRepository;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -210,6 +213,8 @@ class _HomePageState extends State<HomePage> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
         child: Column(
           children: <Widget>[
+            GrowthCard(repository: widget.growthRepository),
+            const SizedBox(height: 12),
             Expanded(child: _buildFeedArea(context)),
             const SizedBox(height: 16),
             SizedBox(
