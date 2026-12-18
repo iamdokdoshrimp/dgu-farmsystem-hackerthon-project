@@ -9,7 +9,9 @@ abstract class FeedRepository {
 }
 
 class FirestoreFeedRepository implements FeedRepository {
+  // 비공개 필드는 named 인자로 initializing formal 을 쓸 수 없어 직접 대입한다.
   FirestoreFeedRepository({FirebaseFirestore? firestore})
+      // ignore: prefer_initializing_formals
       : _firestore = firestore;
 
   final FirebaseFirestore? _firestore;

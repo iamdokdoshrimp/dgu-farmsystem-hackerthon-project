@@ -199,41 +199,43 @@ class _HomePageState extends State<HomePage> {
                 ),
               );
             },
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Container(
-                  width: 8,
-                  decoration: BoxDecoration(
-                    color: _levelStripColor(card.level),
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(14),
-                      bottomLeft: Radius.circular(14),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Container(
+                    width: 8,
+                    decoration: BoxDecoration(
+                      color: _levelStripColor(card.level),
+                      borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(14),
+                        bottomLeft: Radius.circular(14),
+                      ),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(
-                          catLabel(card.cat),
-                          style: textTheme.titleMedium,
-                        ),
-                        if (card.createdAt != null) ...<Widget>[
-                          const SizedBox(height: 6),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
                           Text(
-                            _formatDateTime(card.createdAt!),
-                            style: textTheme.bodySmall,
+                            catLabel(card.cat),
+                            style: textTheme.titleMedium,
                           ),
+                          if (card.createdAt != null) ...<Widget>[
+                            const SizedBox(height: 6),
+                            Text(
+                              _formatDateTime(card.createdAt!),
+                              style: textTheme.bodySmall,
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );
