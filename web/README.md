@@ -1,0 +1,25 @@
+# 마음이음 상담사 웹
+
+## 실행
+
+저장소 루트에서 다음 명령을 순서대로 실행하고 [http://localhost:3000](http://localhost:3000)을 여세요.
+
+```powershell
+cd web
+npm ci
+npm run dev
+```
+
+`더미 예시 넣기` → `분석하기`를 누르면 신체학대, 정서학대, 학교폭력, 방임, 위기, 중복학대 후보가 표시됩니다. 위기의 부정문 배지와 각 후보의 `근거 N문장 보기`를 확인한 뒤 `승인하고 앱에 보내기`를 누르면 선택한 항목의 앱 카테고리와 최근 일지가 표시됩니다.
+
+`근거와 관련 문장`에서는 감지 근거를 노란색으로 표시합니다. 가까운 문장에 악몽이나 자책처럼 함께 살펴볼 내용이 있으면 보라색 `관련 문맥`으로 따로 표시합니다.
+
+`npm run lint`로 코드 검사, `npm run build`로 배포 빌드를 확인합니다.
+
+`npx tsx src/detect/eval.ts`로 `main`의 감지 엔진을, `npx tsx src/lib/local-detect/eval.ts`로 웹 화면의 감지 엔진을 더미 데이터로 평가할 수 있습니다. [평가 결과](../docs/eval-result.md)
+
+## 팀 연동
+
+- `src/detect/`와 `src/lib/api/`는 `docs/tasks/04-웹.md`의 계약을 따릅니다. 현재 웹 화면에서는 `src/lib/local-detect/`의 복합 일지 규칙과 `src/lib/demo-api.ts`의 메모리 승인을 사용합니다. 데모에는 더미 일지만 입력하세요.
+- Firestore 연동 시 `web/.env.example`을 `web/.env.local`로 복사한 뒤 팀에서 받은 설정값 6개를 입력하고 개발 서버를 다시 실행합니다. `.env.local`은 Git에서 제외됩니다. [Next.js 환경 변수 문서](https://nextjs.org/docs/app/guides/environment-variables)
+- Firebase 초기화 모듈은 `src/lib/firebase.ts`에 있습니다. `main`의 Firestore 구현은 `src/lib/api/index.ts`이며 일지 원문과 근거도 `sessions`에 저장합니다. 이 저장 방식은 `AGENTS.md`의 D-3과 조율이 필요합니다. [Firebase 웹 SDK 초기화 문서](https://firebase.google.com/docs/web/setup)
