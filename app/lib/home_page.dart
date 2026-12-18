@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'chatbot/chatbot_screen.dart';
 import 'data/feed_repository.dart';
 import 'data/growth_repository.dart';
+import 'data/persona_repository.dart';
 import 'data/report_repository.dart';
 import 'disguise_page.dart';
 import 'emergency_sheet.dart';
@@ -13,7 +14,10 @@ import 'models/categories.dart';
 import 'models/feed_card.dart';
 import 'models/feed_merge.dart';
 import 'mood_row.dart';
+import 'persona/persona.dart';
+import 'persona/persona_picker.dart';
 import 'resources_page.dart';
+import 'widgets/haru_face.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({
@@ -21,11 +25,13 @@ class HomePage extends StatefulWidget {
     this.repository,
     this.growthRepository,
     this.reportRepository,
+    this.personaRepository,
   });
 
   final FeedRepository? repository;
   final GrowthRepository? growthRepository;
   final ReportRepository? reportRepository;
+  final PersonaRepository? personaRepository;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -34,17 +40,25 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   late final FeedRepository _feedRepository;
   late final ReportRepository _report;
+  late final PersonaRepository _personaRepository;
   final List<String> _cats = <String>[];
 
   StreamSubscription<List<FeedCard>>? _feedSubscription;
+  StreamSubscription<Persona?>? _personaSubscription;
+
   List<FeedCard> _cards = <FeedCard>[];
   String? _feedErrorMessage;
+  Persona? _selectedPersona;
+
+  Persona get _effectivePersona => _selectedPersona ?? Persona.friendly;
 
   @override
   void initState() {
     super.initState();
     _feedRepository = widget.repository ?? createFeedRepository();
     _report = widget.reportRepository ?? createReportRepository();
+    _personaRepository = widget.personaRepository ?? createPersonaRepository();
+
     _feedSubscription = _feedRepository.watch().listen(
       (List<FeedCard> cards) {
         if (!mounted) {
@@ -69,12 +83,38 @@ class _HomePageState extends State<HomePage> {
         });
       },
     );
+
+    _personaSubscription = _personaRepository.watch().listen(
+      (Persona? p) {
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          _selectedPersona = p;
+        });
+      },
+      onError: (_, _) {},
+    );
   }
 
   @override
   void dispose() {
     _feedSubscription?.cancel();
+    _personaSubscription?.cancel();
     super.dispose();
+  }
+
+  FaceKind _faceKindForPersona(Persona p) {
+    switch (p) {
+      case Persona.friendly:
+        return FaceKind.friendly;
+      case Persona.cheerful:
+        return FaceKind.cheerful;
+      case Persona.calm:
+        return FaceKind.calm;
+      case Persona.steady:
+        return FaceKind.steady;
+    }
   }
 
   List<String> _extractCats(List<FeedCard> cards) {
@@ -201,8 +241,28 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    final Persona persona = _effectivePersona;
+
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          tooltip: '말투 바꾸기',
+          onPressed: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => PersonaPickerPage(
+                  repository: _personaRepository,
+                  initial: _selectedPersona,
+                ),
+              ),
+            );
+          },
+          icon: HaruFace(
+            kind: _faceKindForPersona(persona),
+            size: 32,
+            semanticsLabel: null,
+          ),
+        ),
         title: const Text('하루'),
         actions: <Widget>[
           IconButton(
@@ -223,7 +283,10 @@ class _HomePageState extends State<HomePage> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
         child: Column(
           children: <Widget>[
-            GrowthCard(repository: widget.growthRepository),
+            GrowthCard(
+              repository: widget.growthRepository,
+              speech: greetingFor(persona, DateTime.now()),
+            ),
             const SizedBox(height: 12),
             MoodRow(
               onPick: (int mood) {

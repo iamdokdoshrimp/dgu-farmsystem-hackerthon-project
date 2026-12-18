@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'widgets/haru_face.dart';
+
 class MoodRow extends StatefulWidget {
   const MoodRow({super.key, required this.onPick});
 
@@ -12,7 +14,13 @@ class MoodRow extends StatefulWidget {
 }
 
 class _MoodRowState extends State<MoodRow> {
-  static const List<String> _emojis = <String>['😢', '😟', '😐', '🙂', '😊'];
+  static const List<FaceKind> _kinds = <FaceKind>[
+    FaceKind.mood1,
+    FaceKind.mood2,
+    FaceKind.mood3,
+    FaceKind.mood4,
+    FaceKind.mood5,
+  ];
 
   int? _selectedMood;
   bool _showThanks = false;
@@ -63,19 +71,19 @@ class _MoodRowState extends State<MoodRow> {
           const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: List<Widget>.generate(_emojis.length, (int index) {
+            children: List<Widget>.generate(_kinds.length, (int index) {
               final int mood = index + 1;
               final bool selected = _selectedMood == mood;
               return Semantics(
                 label: '기분 $mood',
+                selected: selected,
                 button: true,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
-                    color:
-                        selected ? scheme.primaryContainer : Colors.transparent,
+                    color: selected ? scheme.primaryContainer : Colors.transparent,
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: TextButton(
@@ -87,9 +95,10 @@ class _MoodRowState extends State<MoodRow> {
                         borderRadius: BorderRadius.circular(999),
                       ),
                     ),
-                    child: Text(
-                      _emojis[index],
-                      style: const TextStyle(fontSize: 28, height: 1),
+                    child: HaruFace(
+                      kind: _kinds[index],
+                      size: 40,
+                      semanticsLabel: null,
                     ),
                   ),
                 ),

@@ -7,15 +7,16 @@ import 'data/growth_repository.dart';
 import 'models/growth.dart';
 
 class GrowthCard extends StatefulWidget {
-  const GrowthCard({super.key, this.repository});
+  const GrowthCard({super.key, this.repository, this.speech});
 
   final GrowthRepository? repository;
+  final String? speech;
 
   @override
   State<GrowthCard> createState() => _GrowthCardState();
 }
 
-class _GrowthCardState extends State<GrowthCard> {
+class _GrowthCardState extends State<GrowthCard> with TickerProviderStateMixin {
   late final GrowthRepository _repository;
   StreamSubscription<GrowthState>? _subscription;
 
@@ -32,6 +33,11 @@ class _GrowthCardState extends State<GrowthCard> {
   double _prevWaterRatio = 0;
   double _prevSunRatio = 0;
 
+  late final AnimationController _waterBounceController;
+  late final AnimationController _sunBounceController;
+  late final Animation<double> _waterIconScale;
+  late final Animation<double> _sunIconScale;
+
   bool get _demoToolsEnabled =>
       const bool.fromEnvironment('DEMO_TOOLS') && _repository is GrowthActions;
 
@@ -42,6 +48,46 @@ class _GrowthCardState extends State<GrowthCard> {
   void initState() {
     super.initState();
     _repository = widget.repository ?? createGrowthRepository();
+
+    _waterBounceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 400),
+    );
+    _sunBounceController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 400),
+    );
+
+    _waterIconScale = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 1.0, end: 1.3).chain(
+          CurveTween(curve: Curves.easeOut),
+        ),
+        weight: 50,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 1.3, end: 1.0).chain(
+          CurveTween(curve: Curves.easeInOut),
+        ),
+        weight: 50,
+      ),
+    ]).animate(_waterBounceController);
+
+    _sunIconScale = TweenSequence<double>(<TweenSequenceItem<double>>[
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 1.0, end: 1.3).chain(
+          CurveTween(curve: Curves.easeOut),
+        ),
+        weight: 50,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 1.3, end: 1.0).chain(
+          CurveTween(curve: Curves.easeInOut),
+        ),
+        weight: 50,
+      ),
+    ]).animate(_sunBounceController);
+
     _subscription = _repository.watch().listen(
       _onGrowthState,
       // 오류가 나도 지금까지 받은 값은 그대로 둔다(성장은 뒤로 가지 않는다).
@@ -54,18 +100,33 @@ class _GrowthCardState extends State<GrowthCard> {
     _subscription?.cancel();
     _messageTimer?.cancel();
     _happyTimer?.cancel();
+    _waterBounceController.dispose();
+    _sunBounceController.dispose();
     super.dispose();
   }
 
   void _onGrowthState(GrowthState next) {
+    final GrowthState prev = _state;
+    final bool stageChanged = next.stage != prev.stage;
+    final double oldWaterRatio = stageChanged ? 0 : prev.waterRatio;
+    final double oldSunRatio = stageChanged ? 0 : prev.sunRatio;
+    final double newWaterRatio = next.waterRatio;
+    final double newSunRatio = next.sunRatio;
+
     if (!_hasReceivedFirstValue) {
       _hasReceivedFirstValue = true;
       _updateState(next);
       return;
     }
 
-    final GrowthState prev = _state;
     _updateState(next);
+
+    if (newWaterRatio > oldWaterRatio) {
+      _waterBounceController.forward(from: 0);
+    }
+    if (newSunRatio > oldSunRatio) {
+      _sunBounceController.forward(from: 0);
+    }
 
     String? notice;
     if (next.stage.index > prev.stage.index) {
@@ -321,49 +382,109 @@ class _GrowthCardState extends State<GrowthCard> {
     );
   }
 
+  Widget _buildFilledGauge({
+    required double begin,
+    required double end,
+    required Color color,
+  }) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: begin, end: end),
+      duration: const Duration(milliseconds: 600),
+      curve: Curves.easeOutCubic,
+      builder: (BuildContext context, double value, Widget? child) {
+        final double clampedValue;
+        if (value < 0) {
+          clampedValue = 0;
+        } else if (value > 1) {
+          clampedValue = 1;
+        } else {
+          clampedValue = value;
+        }
+
+        return SizedBox(
+          height: 16,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: Stack(
+              children: <Widget>[
+                Container(color: Colors.white.withValues(alpha: 0.75)),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FractionallySizedBox(
+                    widthFactor: clampedValue,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 2),
+                          height: 1.2,
+                          color: Colors.white.withValues(alpha: 0.25),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildGaugeRow({
     required String semanticsLabel,
     required String iconPath,
     required IconData fallbackIcon,
     required Color color,
     required int current,
-    required int target,
+    required int? target,
     required double begin,
     required double end,
+    required Animation<double> iconScale,
+    required bool showTotalOnly,
   }) {
-    final int shownCurrent = math.min(current, target);
+    final int safeTarget = target ?? 0;
+    final int shownCurrent = safeTarget > 0 ? math.min(current, safeTarget) : 0;
+    final String trailingText =
+        showTotalOnly ? '$semanticsLabel $current' : '$shownCurrent / $safeTarget';
+    final String semanticsText = showTotalOnly
+        ? '$semanticsLabel $current'
+        : '$semanticsLabel $shownCurrent / $safeTarget';
 
     return Semantics(
-      label: '$semanticsLabel $shownCurrent / $target',
+      label: semanticsText,
       child: Row(
         children: <Widget>[
-          _safeAsset(
-            path: iconPath,
-            width: 24,
-            height: 24,
-            fallbackIcon: fallbackIcon,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: TweenAnimationBuilder<double>(
-              tween: Tween<double>(begin: begin, end: end),
-              duration: const Duration(milliseconds: 600),
-              curve: Curves.easeOutCubic,
-              builder: (BuildContext context, double value, Widget? child) {
-                return ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: value,
-                    minHeight: 12,
-                    backgroundColor: Colors.white.withValues(alpha: 0.75),
-                    color: color,
-                  ),
-                );
-              },
+          AnimatedBuilder(
+            animation: iconScale,
+            builder: (BuildContext context, Widget? child) {
+              return Transform.scale(
+                scale: iconScale.value,
+                child: child,
+              );
+            },
+            child: _safeAsset(
+              path: iconPath,
+              width: 24,
+              height: 24,
+              fallbackIcon: fallbackIcon,
             ),
           ),
           const SizedBox(width: 10),
-          Text('$shownCurrent / $target'),
+          Expanded(
+            child: _buildFilledGauge(
+              begin: begin,
+              end: end,
+              color: color,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(trailingText),
         ],
       ),
     );
@@ -427,12 +548,24 @@ class _GrowthCardState extends State<GrowthCard> {
       return const SizedBox.shrink();
     }
 
-    const List<String> ornaments = <String>['🌿', '💧', '🌿', '💧', '🌿', '💧'];
-    final String line = ornaments.take(count).join(' ');
-
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Text(line, style: const TextStyle(fontSize: 20)),
+      child: Wrap(
+        key: const ValueKey<String>('sun-decorations'),
+        spacing: 6,
+        runSpacing: 6,
+        children: <Widget>[
+          for (int i = 0; i < count; i++)
+            _safeAsset(
+              path: i.isEven
+                  ? 'assets/characters/water.png'
+                  : 'assets/characters/sun.png',
+              width: 22,
+              height: 22,
+              fallbackIcon: i.isEven ? Icons.water_drop : Icons.wb_sunny,
+            ),
+        ],
+      ),
     );
   }
 
@@ -475,8 +608,9 @@ class _GrowthCardState extends State<GrowthCard> {
   Widget build(BuildContext context) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
     final TextTheme textTheme = Theme.of(context).textTheme;
-    final String bubbleText = _temporaryMessage ?? _defaultBubbleText;
+    final String bubbleText = _temporaryMessage ?? widget.speech ?? _defaultBubbleText;
 
+    final bool isFlower = _state.stage == GrowthStage.flower;
     final int? nextWater = _state.nextWater;
     final int? nextSun = _state.nextSun;
 
@@ -523,33 +657,37 @@ class _GrowthCardState extends State<GrowthCard> {
             ],
           ),
           const SizedBox(height: 14),
-          if (_state.stage == GrowthStage.seed ||
-              _state.stage == GrowthStage.sprout) ...<Widget>[
-            if (nextWater != null)
-              _buildGaugeRow(
-                semanticsLabel: '물방울',
-                iconPath: 'assets/characters/water.png',
-                fallbackIcon: Icons.water_drop,
-                color: const Color(0xFF4FC3F7),
-                current: _state.water,
-                target: nextWater,
-                begin: _prevWaterRatio,
-                end: _state.waterRatio,
-              ),
-            const SizedBox(height: 10),
-            if (nextSun != null)
-              _buildGaugeRow(
-                semanticsLabel: '햇살',
-                iconPath: 'assets/characters/sun.png',
-                fallbackIcon: Icons.wb_sunny,
-                color: const Color(0xFFFFB74D),
-                current: _state.sun,
-                target: nextSun,
-                begin: _prevSunRatio,
-                end: _state.sunRatio,
-              ),
-          ] else
+          if (isFlower || nextWater != null)
+            _buildGaugeRow(
+              semanticsLabel: '물방울',
+              iconPath: 'assets/characters/water.png',
+              fallbackIcon: Icons.water_drop,
+              color: const Color(0xFF4FC3F7),
+              current: _state.water,
+              target: isFlower ? null : nextWater,
+              begin: _prevWaterRatio,
+              end: isFlower ? 1.0 : _state.waterRatio,
+              iconScale: _waterIconScale,
+              showTotalOnly: isFlower,
+            ),
+          const SizedBox(height: 10),
+          if (isFlower || nextSun != null)
+            _buildGaugeRow(
+              semanticsLabel: '햇살',
+              iconPath: 'assets/characters/sun.png',
+              fallbackIcon: Icons.wb_sunny,
+              color: const Color(0xFFFFB74D),
+              current: _state.sun,
+              target: isFlower ? null : nextSun,
+              begin: _prevSunRatio,
+              end: isFlower ? 1.0 : _state.sunRatio,
+              iconScale: _sunIconScale,
+              showTotalOnly: isFlower,
+            ),
+          if (isFlower) ...<Widget>[
+            const SizedBox(height: 12),
             _buildFlowerBody(),
+          ],
         ],
       ),
     );
