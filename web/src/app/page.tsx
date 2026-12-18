@@ -377,7 +377,7 @@ export default function Home() {
                       <div className="success" role="status">
                         <CheckCircle2 />
                         <div>
-                          <strong>{cats.length ? "앱 전송을 시뮬레이션했습니다" : "일지를 승인했습니다"}</strong>
+                          <strong>{cats.length ? (isLive ? "앱으로 보냈습니다" : "앱 전송을 시뮬레이션했습니다") : "일지를 승인했습니다"}</strong>
                           <p>{cats.length ? cats.map(({ cat }) => CAT_LABEL[cat]).join(", ") : "앱에 보낼 안내 카드가 없어요."}</p>
                         </div>
                         <button type="button" className="text-button" onClick={() => {
