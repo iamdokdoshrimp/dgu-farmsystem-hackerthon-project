@@ -1,0 +1,47 @@
+[
+  {
+    "id": "r001",
+    "cat": "emergency",
+    "name": "(샘플) 지금 연결 안내",
+    "phone": "000-0000-0000",
+    "url": "",
+    "address": "",
+    "source": "샘플"
+  },
+  {
+    "id": "r002",
+    "cat": "safety",
+    "name": "(샘플) 안전 지원 센터",
+    "phone": "000-0000-0000",
+    "url": "",
+    "address": "",
+    "source": "샘플"
+  },
+  {
+    "id": "r003",
+    "cat": "mind",
+    "name": "(샘플) 마음 돌봄 안내",
+    "phone": "000-0000-0000",
+    "url": "",
+    "address": "",
+    "source": "샘플"
+  },
+  {
+    "id": "r004",
+    "cat": "school",
+    "name": "(샘플) 학교 생활 도움 창구",
+    "phone": "000-0000-0000",
+    "url": "",
+    "address": "",
+    "source": "샘플"
+  },
+  {
+    "id": "r005",
+    "cat": "life",
+    "name": "(샘플) 생활 지원 안내",
+    "phone": "000-0000-0000",
+    "url": "",
+    "address": "",
+    "source": "샘플"
+  }
+]
