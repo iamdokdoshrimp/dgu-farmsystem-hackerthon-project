@@ -24,8 +24,17 @@ test("앱으로 가는 카드에는 cat, level, createdAt, read 만 있다(원�
 test("카드 컬렉션(app_feed)에 쓰는 곳은 승인 함수 하나뿐이다", () => {
   const writes = src.match(/addDoc\(|setDoc\(|updateDoc\(/g) ?? [];
   assert.equal(writes.length, 3, "쓰기 호출 위치가 바뀜: 카드에 note 가 들어가지 않는지 다시 확인");
-  const approve = src.slice(src.indexOf("export async function approveSession"), src.indexOf("export function subscribeSessions"));
+  const approve = src.slice(src.indexOf("export async function approveSession"), src.indexOf("function toSession"));
   assert.ok(!/\bnote\b/.test(approve.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, "")), "승인 함수에서 note 를 다룸");
+});
+
+test("상담사의 안내 카드(actions.ts)도 같은 4개 필드만 쓰고 원문을 다루지 않는다", () => {
+  const actions = readFileSync(new URL("./actions.ts", import.meta.url), "utf8").replace(/\/\/.*|\/\*[\s\S]*?\*\//g, "");
+  const card = actions.match(/"cards"\), \{([^}]*)\}\)/)?.[1] ?? "";
+  assert.equal(card.replace(/\s/g, ""), "cat,level,createdAt:serverTimestamp(),read:false");
+  assert.ok(!/\bnote\b/.test(actions), "actions.ts 에서 note 를 다룸");
+  assert.equal((actions.match(/updateDoc\(/g) ?? []).length, 1);
+  assert.ok(/updateDoc\(doc\(db, "alerts", alertId\), \{ handled: true \}\)/.test(actions), "alerts 는 handled 만 바꿔야 함");
 });
 
 console.log(`\n${passed}개 통과`);

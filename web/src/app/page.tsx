@@ -3,13 +3,18 @@
 import {
   Activity,
   BellRing,
+  CalendarDays,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   CircleAlert,
   ClipboardList,
   FileText,
+  GitCompareArrows,
   History,
   LockKeyhole,
+  Plus,
+  Sprout,
   ScanText,
   Send,
   ShieldCheck,
@@ -17,16 +22,20 @@ import {
   UserRound,
 } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
-import { APP_CATEGORY, CAT_LABEL, CODE_LABEL } from "@/detect/categories";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { APP_CATEGORY, BASE_LEVEL, CAT_LABEL, CODE_LABEL } from "@/detect/categories";
 import type { AlertDoc, Candidate, Cat, CheckinDoc, Flag, SessionDoc } from "@/detect/types";
-import { approveSession, isLive, saveSession, subscribeAlerts, subscribeCheckins, subscribeRequests, subscribeSessions } from "@/lib/data-source";
+import { addClient, approveSession, giveReward, isLive, markAlertHandled, saveSession, sendGuideCard, subscribeAlerts, subscribeAllSessions, subscribeCheckins, subscribeClients, subscribeRequests, subscribeRewards } from "@/lib/data-source";
+import { counselDateOf, DEMO_CLIENT, daysBetween, kstDate, lastCounselDate, LONG_GAP_DAYS, type ClientDoc } from "@/lib/clients";
 import { REQUEST_LABEL, type RequestDoc } from "@/lib/api/requests";
+import { REWARD_INFO, type RewardDoc, type RewardKind } from "@/lib/api/rewards";
 import { detect } from "@/lib/local-detect";
+import { allChanges, CHANGE_LABEL, compareWithHistory, stanceTimeline, type Cell, type Change, type HistoryNote } from "@/lib/consistency";
 import { HaruFace } from "./haru-face";
 import { findSupportingContext } from "@/lib/local-detect/context";
 
-const CLIENT_ID = "demo-child-01";
+const CLIENT_COLORS = ["#186b53", "#c0542b", "#5b6fb5", "#b58a1b", "#8a4fa3", "#2a8a9c"]; // 달력에서 피상담자를 구분하는 색
+const colorOf = (index: number) => CLIENT_COLORS[index % CLIENT_COLORS.length];
 const EXAMPLE_NOTE = [
   "집에 다시 돌아가기 두렵다고 말했다. 보호자가 등을 때리고 큰 소리로 위협했다고 했다.",
   "반 친구들이 쉬는 시간마다 놀리고 따돌렸다고 했다. 보호자의 늦은 귀가로 끼니를 거르는 날이 있다고 했다.",
@@ -35,13 +44,19 @@ const EXAMPLE_NOTE = [
 
 const NAVIGATION = [
   { id: "journal", label: "상담 일지", icon: FileText },
+  { id: "clients", label: "피상담자·달력", icon: CalendarDays },
   { id: "history", label: "최근 일지", icon: History },
+  { id: "compare", label: "진술 변화 확인", icon: GitCompareArrows },
+  { id: "growth", label: "성장 주기", icon: Sprout },
   { id: "checkins", label: "기분 체크인", icon: Activity },
 ] as const;
 
 const PAGE_HEADING: Record<string, { title: string; description: string }> = {
   journal: { title: "상담 일지", description: "상담 내용을 입력하고, 확인이 필요한 신호를 검토해 보세요." },
+  clients: { title: "피상담자·달력", description: "피상담자별 마지막 상담일을 확인하고, 달력에서 상담 기록을 날짜별로 볼 수 있어요." },
   history: { title: "최근 일지", description: "일지를 누르면 감지 결과와 앱으로 보낸 카드를 볼 수 있어요. 원문도 함께 저장돼 있어요." },
+  compare: { title: "진술 변화 확인", description: "일지끼리 비교해서 이전 기록과 달라진 점을 보여줘요. 판단은 상담사가 해 주세요." },
+  growth: { title: "성장 주기", description: "아이의 앱 성장 카드에 물방울과 햇살을 줍니다. 한 번 주면 되돌릴 수 없어요." },
   checkins: { title: "기분 체크인", description: "피상담자가 앱에서 남긴 기분과, 선생님께 고른 말입니다. 최근 20건까지 보여요." },
 };
 
@@ -72,6 +87,56 @@ type Analysis = {
   selected: boolean[];
   sessionId?: string;
 };
+
+const GUIDE_CARDS: { cat: Cat; level: number; label: string }[] = [
+  { cat: "emergency", level: 3, label: "‘지금 이야기할 수 있는 곳’ 카드 보내기" },
+  { cat: "mind", level: 2, label: "‘마음 돌봄’ 카드 보내기" },
+];
+
+// 앱에서 온 도움 요청. 확인만 하고 끝나지 않도록 다음 행동(카드 보내기·피상담자 보기·처리 완료)을 같이 둔다.
+function AlertBox({ alert, alias, onOpenClient }: { alert: AlertDoc; alias: string; onOpenClient: (clientId: string) => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [sent, setSent] = useState<string[]>([]);
+  const [error, setError] = useState("");
+
+  async function run(key: string, action: () => Promise<void>, done?: () => void) {
+    if (busy) return;
+    setBusy(key);
+    setError("");
+    try {
+      await action();
+      done?.();
+    } catch {
+      setError("저장하지 못했어요. Firebase 규칙(alerts 수정, app_feed cards 쓰기)을 확인해 주세요.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="notice urgent alert-box">
+      <BellRing />
+      <div className="alert-body">
+        <p><strong>{alias}이(가) 앱에서 도움을 요청했습니다</strong> <Timestamp value={alert.createdAt} /></p>
+        <div className="alert-actions">
+          {GUIDE_CARDS.map(({ cat, level, label }) => (
+            <button key={cat} type="button" className="text-button" disabled={busy !== null || sent.includes(cat)}
+              onClick={() => run(cat, () => sendGuideCard(alert.clientId, cat, level), () => setSent((list) => [...list, cat]))}>
+              <Send /> {sent.includes(cat) ? `${CAT_LABEL[cat]} 카드를 보냈어요` : label}
+            </button>
+          ))}
+          <button type="button" className="text-button" onClick={() => onOpenClient(alert.clientId)}>피상담자 보기</button>
+          <button type="button" className="text-button done" disabled={busy !== null}
+            onClick={() => run("handled", () => markAlertHandled(alert.id))}>
+            <ShieldCheck /> 처리했어요
+          </button>
+        </div>
+        {!isLive && <p className="alert-hint">데모 모드에서는 앱으로 전송되지 않아요.</p>}
+        {error && <p className="alert-hint" role="alert">{error}</p>}
+      </div>
+    </div>
+  );
+}
 
 function Timestamp({ value }: { value: number }) {
   return <time dateTime={new Date(value).toISOString()}>{dateTime.format(value)}</time>;
@@ -260,6 +325,360 @@ function RecentSessions({ sessions }: { sessions: SessionDoc[] }) {
   );
 }
 
+const CHANGE_NOTICE = "진술이 달라지는 데는 두려움, 주변의 압박, 기억의 혼란 등 여러 이유가 있어요. 사실 여부를 판단하는 것이 아니라 확인이 필요한 부분을 보여드리는 거예요. 이 내용은 앱으로 전송되지 않아요.";
+const shortDate = new Intl.DateTimeFormat("ko-KR", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" });
+const CELL_LABEL: Record<Exclude<Cell, null>, string> = { affirmed: "인정", denied: "부정", mixed: "섞임" };
+
+function ChangeCard({ change }: { change: Change }) {
+  const { kind, code, previous, current, detail } = change;
+  return (
+    <li className={`change-card change-${kind}`}>
+      <div className="change-head">
+        <span className={`badge level-${BASE_LEVEL[code]}`}>{CODE_LABEL[code]}</span>
+        <strong>{CHANGE_LABEL[kind]}</strong>
+        {detail && <span className="badge flag">{detail}</span>}
+      </div>
+      <div className="change-quotes">
+        <blockquote><small>이전 · <Timestamp value={previous.createdAt} /></small>{previous.text}</blockquote>
+        <blockquote><small>이번{current.createdAt ? <> · <Timestamp value={current.createdAt} /></> : ""}</small>{current.text}</blockquote>
+      </div>
+    </li>
+  );
+}
+
+/** 분석 결과 화면: 이번 일지가 이전 일지와 달라진 점. 이전 일지가 없으면 아무것도 그리지 않는다. */
+function ChangePanel({ changes, hasHistory }: { changes: Change[]; hasHistory: boolean }) {
+  if (!hasHistory) return null;
+  return (
+    <div className="change-panel" aria-labelledby="change-heading">
+      <h3 id="change-heading"><GitCompareArrows /> 이전 기록과 달라진 점 {changes.length > 0 && <span className="badge level-2">{changes.length}건</span>}</h3>
+      {changes.length ? (
+        <ul className="change-list">{changes.map((change) => <ChangeCard key={`${change.kind}-${change.code}`} change={change} />)}</ul>
+      ) : <p className="muted">이전 기록과 달라진 점이 감지되지 않았어요. (말을 바꿔 표현한 경우는 놓칠 수 있어요)</p>}
+      <p className="change-notice muted">{CHANGE_NOTICE}</p>
+    </div>
+  );
+}
+
+function ComparePanel({ history }: { history: HistoryNote[] }) {
+  const notes = history.filter(({ note }) => note.trim());
+  const changes = useMemo(() => allChanges(history), [history]);
+  const timeline = useMemo(() => stanceTimeline(history), [history]);
+  const recent = timeline.sessions.slice(-8); // 열이 너무 많아지지 않게 최근 8편까지
+  const offset = timeline.sessions.length - recent.length;
+
+  if (notes.length < 2) {
+    return (
+      <section className="panel" id="compare" aria-labelledby="compare-heading">
+        <div className="panel-heading">
+          <span className="section-icon"><GitCompareArrows /></span>
+          <h2 id="compare-heading">진술 변화 확인</h2>
+        </div>
+        <div className="empty-text with-character">
+          <Image src="/characters/seed_smile.png" alt="" width={64} height={64} />
+          <span>원문이 저장된 일지가 2편 이상 있어야 비교할 수 있어요.</span>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="panel" id="compare" aria-labelledby="compare-heading">
+      <div className="panel-heading">
+        <span className="section-icon"><GitCompareArrows /></span>
+        <h2 id="compare-heading">진술 변화 확인</h2>
+        <span className="summary badge">일지 {notes.length}편 비교</span>
+      </div>
+      <p className="change-notice muted compare-notice">{CHANGE_NOTICE}</p>
+
+      <h3 className="compare-subheading">달라진 점</h3>
+      {changes.length
+        ? <ul className="change-list compare-list">{changes.map((change) => <ChangeCard key={`${change.current.id}-${change.kind}-${change.code}`} change={change} />)}</ul>
+        : <p className="empty-text">일지끼리 달라진 점이 감지되지 않았어요.</p>}
+
+      <h3 className="compare-subheading">코드별 흐름</h3>
+      {timeline.rows.length ? (
+        <div className="timeline-wrap">
+          <table className="timeline">
+            <thead>
+              <tr>
+                <th scope="col">항목</th>
+                {recent.map(({ id, createdAt }) => <th scope="col" key={id}>{shortDate.format(createdAt)}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {timeline.rows.map(({ code, cells }) => (
+                <tr key={code}>
+                  <th scope="row">{CODE_LABEL[code]}</th>
+                  {cells.slice(offset).map((cell, index) => (
+                    <td key={recent[index].id}>{cell ? <span className={`cell cell-${cell}`}>{CELL_LABEL[cell]}</span> : <span className="cell-empty" aria-label="언급 없음">—</span>}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <p className="empty-text">비교할 항목이 없어요.</p>}
+    </section>
+  );
+}
+
+const REWARD_IMAGE: Record<RewardKind, string> = {
+  counseling: "/characters/water.png",
+  progress: "/characters/water.png",
+  goal: "/characters/butterfly.png",
+  program: "/characters/sun.png",
+};
+
+function GrowthPanel({ clientId, alias, rewards, failed }: { clientId: string; alias: string; rewards: RewardDoc[]; failed: boolean }) {
+  const [sending, setSending] = useState<RewardKind | null>(null);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function give(kind: RewardKind) {
+    if (sending) return;
+    setSending(kind);
+    setMessage("");
+    setError("");
+    try {
+      await giveReward(clientId, kind);
+      setMessage(`${REWARD_INFO[kind].label}: ${REWARD_INFO[kind].effect} 보냈어요${isLive ? "" : " (데모 모드라 앱에는 가지 않아요)"}`);
+    } catch {
+      setError("보내지 못했어요. 잠시 후 다시 시도해 주세요. 반복되면 Firebase 규칙에서 rewards 쓰기 권한을 확인해 주세요.");
+    } finally {
+      setTimeout(() => setSending(null), 1200); // 실수로 두 번 눌러 보상이 겹치는 것을 막는다
+    }
+  }
+
+  return (
+    <section className="panel" id="growth" aria-labelledby="growth-heading">
+      <div className="panel-heading">
+        <span className="section-icon"><Sprout /></span>
+        <h2 id="growth-heading">{alias}의 성장 카드에 주기</h2>
+      </div>
+      <div className="reward-grid">
+        {(Object.keys(REWARD_INFO) as RewardKind[]).map((kind) => (
+          <button key={kind} type="button" className="reward-button" disabled={sending !== null} onClick={() => give(kind)}>
+            <Image src={REWARD_IMAGE[kind]} alt="" width={40} height={40} />
+            <strong>{REWARD_INFO[kind].label}</strong>
+            <span>{REWARD_INFO[kind].effect}</span>
+          </button>
+        ))}
+      </div>
+      <p className="reward-note muted">햇살은 아이가 하루에 받을 수 있는 양이 정해져 있어서, 한도를 넘으면 다음 날 반영돼요. 앱이 꺼져 있어도 다음에 켜면 받아요.</p>
+      {message && <div className="success" role="status"><Image src="/characters/sprout_happy.png" alt="" width={44} height={44} /><strong>{message}</strong></div>}
+      {error && <div className="notice urgent form-error" role="alert"><CircleAlert /> {error}</div>}
+
+      <h3 className="compare-subheading">최근에 준 것</h3>
+      {rewards.length ? (
+        <ol className="checkin-list reward-history">
+          {rewards.map(({ id, kind, createdAt }) => (
+            <li key={id}>
+              <Image src={REWARD_IMAGE[kind]} alt="" width={28} height={28} />
+              <div><strong>{REWARD_INFO[kind].label} · {REWARD_INFO[kind].effect}</strong><Timestamp value={createdAt} /></div>
+            </li>
+          ))}
+        </ol>
+      ) : failed ? (
+        <p className="empty-text" role="alert">기록을 불러오지 못했어요. Firebase 규칙에서 rewards 읽기 권한을 확인해 주세요.</p>
+      ) : (
+        <div className="empty-text with-character">
+          <Image src="/characters/seed_smile.png" alt="" width={64} height={64} />
+          <span>아직 준 것이 없어요.</span>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+const longDate = new Intl.DateTimeFormat("ko-KR", { year: "numeric", month: "long", day: "numeric", weekday: "short", timeZone: "UTC" });
+const parseDate = (date: string) => { const [y, m, d] = date.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+const formatDate = (date: string) => longDate.format(parseDate(date));
+
+/** 며칠 전인지 사람이 읽는 문구 */
+function agoLabel(days: number) {
+  if (days === 0) return "오늘";
+  if (days === 1) return "어제";
+  if (days < 0) return `${-days}일 뒤`;
+  return `${days}일 전`;
+}
+
+function Calendar({ today, sessions, clients, selectedDate, onSelect }: {
+  today: string;
+  sessions: SessionDoc[];
+  clients: ClientDoc[];
+  selectedDate: string;
+  onSelect: (date: string) => void;
+}) {
+  const [view, setView] = useState(() => ({ year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) }));
+  const byDate = useMemo(() => {
+    const map = new Map<string, SessionDoc[]>();
+    for (const session of sessions) {
+      const key = counselDateOf(session);
+      map.set(key, [...(map.get(key) ?? []), session]);
+    }
+    return map;
+  }, [sessions]);
+
+  const first = new Date(Date.UTC(view.year, view.month - 1, 1));
+  const daysInMonth = new Date(Date.UTC(view.year, view.month, 0)).getUTCDate();
+  const cells: (string | null)[] = [
+    ...Array.from({ length: first.getUTCDay() }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, index) => `${view.year}-${String(view.month).padStart(2, "0")}-${String(index + 1).padStart(2, "0")}`),
+  ];
+  const shift = (delta: number) => setView(({ year, month }) => {
+    const moved = new Date(Date.UTC(year, month - 1 + delta, 1));
+    return { year: moved.getUTCFullYear(), month: moved.getUTCMonth() + 1 };
+  });
+  const colorFor = (clientId: string) => colorOf(Math.max(0, clients.findIndex(({ id }) => id === clientId)));
+
+  return (
+    <div className="calendar">
+      <div className="calendar-nav">
+        <button type="button" className="icon-button" aria-label="이전 달" onClick={() => shift(-1)}><ChevronLeft /></button>
+        <strong>{view.year}년 {view.month}월</strong>
+        <button type="button" className="icon-button" aria-label="다음 달" onClick={() => shift(1)}><ChevronRight /></button>
+        <button type="button" className="text-button" onClick={() => setView({ year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)) })}>오늘</button>
+      </div>
+      <div className="calendar-grid" role="group" aria-label={`${view.year}년 ${view.month}월 상담 달력`}>
+        {WEEKDAYS.map((day) => <span key={day} className="calendar-weekday" aria-hidden="true">{day}</span>)}
+        {cells.map((date, index) => {
+          if (!date) return <span key={`blank-${index}`} className="calendar-blank" />;
+          const entries = byDate.get(date) ?? [];
+          const clientIds = [...new Set(entries.map(({ clientId }) => clientId))];
+          return (
+            <button key={date} type="button"
+              className={`calendar-day${date === today ? " today" : ""}${date === selectedDate ? " selected" : ""}`}
+              aria-label={`${formatDate(date)}${entries.length ? `, 상담 ${entries.length}건` : ""}`}
+              aria-pressed={date === selectedDate} onClick={() => onSelect(date)}>
+              <span>{Number(date.slice(8))}</span>
+              {clientIds.length > 0 && (
+                <span className="calendar-dots" aria-hidden="true">
+                  {clientIds.slice(0, 4).map((clientId) => <i key={clientId} style={{ background: colorFor(clientId) }} />)}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ClientsPanel({ today, clients, sessions, selectedId, onSelect, onOpenSessions, listFailed }: {
+  today: string;
+  clients: ClientDoc[];
+  sessions: SessionDoc[];
+  selectedId: string;
+  onSelect: (id: string) => void;
+  onOpenSessions: (clientId: string) => void;
+  listFailed: boolean;
+}) {
+  const [alias, setAlias] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState("");
+  const [selectedDate, setSelectedDate] = useState(today);
+
+  const aliasOf = (clientId: string) => clients.find(({ id }) => id === clientId)?.alias ?? "알 수 없음";
+  const colorFor = (clientId: string) => colorOf(Math.max(0, clients.findIndex(({ id }) => id === clientId)));
+  const dayEntries = sessions.filter((session) => counselDateOf(session) === selectedDate)
+    .toSorted((a, b) => a.createdAt - b.createdAt);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const name = alias.trim();
+    if (!name || adding) return;
+    setAdding(true);
+    setAddError("");
+    try {
+      onSelect(await addClient(name));
+      setAlias("");
+    } catch {
+      setAddError("피상담자를 추가하지 못했어요. 반복되면 Firebase 규칙에서 clients 쓰기 권한을 확인해 주세요.");
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  return (
+    <div className="clients-layout">
+      <section className="panel" id="clients" aria-labelledby="clients-heading">
+        <div className="panel-heading">
+          <span className="section-icon"><UserRound /></span>
+          <h2 id="clients-heading">피상담자</h2>
+          <span className="summary badge">{clients.length}명</span>
+        </div>
+        <ul className="client-list">
+          {clients.map((client, index) => {
+            const own = sessions.filter(({ clientId }) => clientId === client.id);
+            const last = lastCounselDate(own);
+            const gap = last ? daysBetween(last, today) : undefined;
+            const long = gap !== undefined && gap >= LONG_GAP_DAYS;
+            return (
+              <li key={client.id}>
+                <button type="button" className={`client-row${client.id === selectedId ? " selected" : ""}`}
+                  aria-pressed={client.id === selectedId} onClick={() => onSelect(client.id)}>
+                  <span className="client-dot" style={{ background: colorOf(index) }} aria-hidden="true" />
+                  <span className="client-main">
+                    <strong>{client.alias}</strong>
+                    <small>{client.appLinked ? "앱 연결됨" : "앱 미연결"} · 일지 {own.length}편</small>
+                  </span>
+                  <span className="client-last">
+                    {last ? <>
+                      <small>마지막 상담</small>
+                      <strong>{formatDate(last)}</strong>
+                      <span className={`badge ${long ? "level-2" : "flag"}`}>{agoLabel(gap!)}{long ? " · 간격 확인" : ""}</span>
+                    </> : <small>아직 상담 기록이 없어요</small>}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {listFailed && <p className="empty-text" role="alert">피상담자 목록을 불러오지 못했어요. Firebase 규칙에서 clients 읽기 권한을 확인해 주세요. (데모 아동은 그대로 쓸 수 있어요)</p>}
+        <form className="client-add" onSubmit={submit}>
+          <label htmlFor="client-alias">피상담자 추가 (가명)</label>
+          <div>
+            <input id="client-alias" value={alias} maxLength={20} autoComplete="off" disabled={adding}
+              placeholder="실명 대신 가명을 입력하세요" onChange={(event) => setAlias(event.target.value)} />
+            <button type="submit" className="primary-button" disabled={!alias.trim() || adding}><Plus /> 추가</button>
+          </div>
+          {addError && <p className="notice urgent form-error" role="alert"><CircleAlert /> {addError}</p>}
+          <p className="muted">실명과 연락처는 넣지 마세요. 앱은 아직 데모 아동 한 명에게만 연결돼 있고, 나머지 피상담자의 안내 카드는 앱에 표시되지 않아요.</p>
+        </form>
+      </section>
+
+      <section className="panel" aria-labelledby="calendar-heading">
+        <div className="panel-heading">
+          <span className="section-icon"><CalendarDays /></span>
+          <h2 id="calendar-heading">상담 달력</h2>
+        </div>
+        <Calendar today={today} sessions={sessions} clients={clients} selectedDate={selectedDate} onSelect={setSelectedDate} />
+        <div className="calendar-legend" aria-label="피상담자 색">
+          {clients.map((client, index) => <span key={client.id}><i style={{ background: colorOf(index) }} aria-hidden="true" />{client.alias}</span>)}
+        </div>
+        <div className="day-detail">
+          <h3>{formatDate(selectedDate)}</h3>
+          {dayEntries.length ? (
+            <ul className="day-list">
+              {dayEntries.map((session) => (
+                <li key={session.id}>
+                  <i style={{ background: colorFor(session.clientId) }} aria-hidden="true" />
+                  <strong>{aliasOf(session.clientId)}</strong>
+                  <Timestamp value={session.createdAt} />
+                  <span className={`badge ${session.status === "approved" ? "approved-badge" : "flag"}`}>{session.status === "approved" ? "승인됨" : "대기"}</span>
+                  <button type="button" className="text-button" onClick={() => onOpenSessions(session.clientId)}>일지 보기</button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="muted">이 날은 상담 기록이 없어요.</p>}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function RequestPanel({ requests, failed }: { requests: RequestDoc[]; failed: boolean }) {
   return (
     <section className="panel" id="requests" aria-labelledby="requests-heading">
@@ -312,28 +731,43 @@ function CheckinPanel({ checkins }: { checkins: CheckinDoc[] }) {
   );
 }
 
+// 한국 시간 기준 오늘. 렌더 중에 현재 시각을 읽으면 미리 그려진 화면에 고정되므로 외부 값으로 구독한다(서버에서는 빈 값, 자정이 지나면 갱신).
+const subscribeToday = (notify: () => void) => { const timer = setInterval(notify, 60_000); return () => clearInterval(timer); };
+const readToday = () => kstDate(Date.now());
+const noToday = () => "";
+
+type ForClient<T> = { clientId: string; items: T[] };
+
 export default function Home() {
   const [note, setNote] = useState("");
+  const todayDate = useSyncExternalStore(subscribeToday, readToday, noToday);
+  const [pickedDate, setPickedDate] = useState<string | null>(null); // 직접 고른 상담한 날. 없으면 오늘
+  const counselDate = pickedDate ?? todayDate;
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [cats, setCats] = useState<{ cat: Cat; level: number }[] | null>(null);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
-  const [sessions, setSessions] = useState<SessionDoc[]>([]);
+  const [clients, setClients] = useState<ClientDoc[]>([DEMO_CLIENT]);
+  const [clientsFailed, setClientsFailed] = useState(false);
+  const [clientId, setClientId] = useState(DEMO_CLIENT.id);
+  const [allSessions, setAllSessions] = useState<SessionDoc[]>([]);
   const [alerts, setAlerts] = useState<AlertDoc[]>([]);
-  const [checkins, setCheckins] = useState<CheckinDoc[]>([]);
-  const [requests, setRequests] = useState<RequestDoc[]>([]);
+  // 피상담자를 바꾸면 이전 사람의 데이터가 잠깐 보이지 않도록, 데이터에 어느 피상담자 것인지 같이 둔다
+  const [checkinData, setCheckinData] = useState<ForClient<CheckinDoc>>({ clientId: "", items: [] });
+  const [requestData, setRequestData] = useState<ForClient<RequestDoc>>({ clientId: "", items: [] });
+  const [rewardData, setRewardData] = useState<ForClient<RewardDoc>>({ clientId: "", items: [] });
   const [requestsFailed, setRequestsFailed] = useState(false);
+  const [rewardsFailed, setRewardsFailed] = useState(false);
   const [activeSection, setActiveSection] = useState("journal");
   const noteInput = useRef<HTMLTextAreaElement>(null);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
 
+  // 모든 피상담자에게 공통인 구독
   useEffect(() => {
     const unsubscribers = [
-      subscribeSessions(CLIENT_ID, (items) => setSessions(items.toSorted((a, b) => b.createdAt - a.createdAt))),
-      subscribeAlerts((items) => setAlerts(items.filter(({ clientId, handled }) => clientId === CLIENT_ID && !handled)
-        .sort((a, b) => b.createdAt - a.createdAt))),
-      subscribeRequests(CLIENT_ID, (items) => { setRequestsFailed(false); setRequests(items); }, () => setRequestsFailed(true)),
-      subscribeCheckins(CLIENT_ID, (items) => setCheckins(items.toSorted((a, b) => b.createdAt - a.createdAt).slice(0, 20))),
+      subscribeClients((items) => { setClientsFailed(false); setClients(items); }, () => setClientsFailed(true)),
+      subscribeAllSessions(setAllSessions),
+      subscribeAlerts((items) => setAlerts(items.filter(({ handled }) => !handled).sort((a, b) => b.createdAt - a.createdAt))),
     ];
     const updateNavigation = () => {
       const id = window.location.hash.slice(1);
@@ -349,12 +783,64 @@ export default function Home() {
     };
   }, []);
 
+  // 선택한 피상담자의 구독
+  useEffect(() => {
+    const unsubscribers = [
+      subscribeRewards(clientId, (items) => { setRewardsFailed(false); setRewardData({ clientId, items }); }, () => setRewardsFailed(true)),
+      subscribeRequests(clientId, (items) => { setRequestsFailed(false); setRequestData({ clientId, items }); }, () => setRequestsFailed(true)),
+      subscribeCheckins(clientId, (items) => setCheckinData({ clientId, items: items.toSorted((a, b) => b.createdAt - a.createdAt).slice(0, 20) })),
+    ];
+    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
+  }, [clientId]);
+
+  const own = <T,>({ clientId: owner, items }: ForClient<T>) => (owner === clientId ? items : []);
+  const checkins = own(checkinData);
+  const requests = own(requestData);
+  const rewards = own(rewardData);
+  const sessions = useMemo(() => allSessions.filter((session) => session.clientId === clientId), [allSessions, clientId]);
+  const client = clients.find(({ id }) => id === clientId) ?? DEMO_CLIENT;
+  const aliasOf = (id: string) => clients.find((item) => item.id === id)?.alias ?? id;
+
+  const history = useMemo(
+    () => sessions.map(({ id, createdAt, note }): HistoryNote => ({ id, createdAt, note })),
+    [sessions],
+  );
+  const analysisNote = analysis?.note;
+  const analysisSessionId = analysis?.sessionId;
+  // 방금 저장한 이번 일지는 비교 대상에서 뺀다(자기 자신과 비교하면 더 이전 일지가 가려진다)
+  const previousNotes = useMemo(
+    () => history.filter(({ id, note }) => id !== analysisSessionId && note.trim()),
+    [history, analysisSessionId],
+  );
+  const changes = useMemo(
+    () => (analysisNote ? compareWithHistory(analysisNote, previousNotes) : []),
+    [analysisNote, previousNotes],
+  );
+
   const detected = analysis?.detected ?? [];
   const candidateCount = detected.filter(({ kind }) => kind === "candidate").length;
   const hasUrgent = detected.some(({ kind, level }) => kind === "candidate" && level === 3);
   const hasPrivacy = detected.some(({ code }) => code === "PRV");
   const selectedCount = analysis?.selected.filter(Boolean).length ?? 0;
-  const latestAlert = alerts[0];
+  const showUrgent = hasUrgent && cats === null; // 승인해서 앱에 보낸 뒤에는 "확인 필요" 안내를 닫는다
+  const lastDate = lastCounselDate(sessions);
+
+  // 도움 요청을 한 피상담자로 바꾸고 일지 화면으로 가서 바로 기록을 시작할 수 있게 한다
+  function openClient(id: string) {
+    selectClient(id);
+    window.location.hash = "journal";
+  }
+
+  function selectClient(id: string) {
+    if (id === clientId) return;
+    setClientId(id);
+    // 다른 사람의 일지로 분석 결과나 이전 상담 날짜가 넘어가는 일이 없도록 작성 중인 내용을 비운다
+    setNote("");
+    setPickedDate(null);
+    setAnalysis(null);
+    setCats(null);
+    setError("");
+  }
 
   function updateNote(value: string) {
     setNote(value);
@@ -387,10 +873,10 @@ export default function Home() {
 
     try {
       if (!sessionId) {
-        sessionId = await saveSession(CLIENT_ID, analysis.note, analysis.detected);
+        sessionId = await saveSession(clientId, analysis.note, analysis.detected, counselDate);
         setAnalysis({ ...analysis, sessionId });
       }
-      const result = await approveSession(sessionId, CLIENT_ID, approved);
+      const result = await approveSession(sessionId, clientId, approved);
       setCats(result.cats);
     } catch {
       setError(sessionId
@@ -429,18 +915,24 @@ export default function Home() {
       <div className="workspace-content">
         <header className="topbar">
           <div className="breadcrumb"><span>상담 관리</span><ChevronRight /><strong>{PAGE_HEADING[activeSection].title}</strong></div>
+          <label className="client-select">
+            <UserRound aria-hidden="true" />
+            <span className="sr-only">피상담자 선택</span>
+            <select value={clientId} onChange={(event) => selectClient(event.target.value)}>
+              {clients.map(({ id, alias }) => <option key={id} value={id}>{alias}</option>)}
+            </select>
+          </label>
           <span className="demo-badge"><span /> {isLive ? "Firebase 연결됨" : "데모 모드 (앱으로 전송되지 않음)"}</span>
         </header>
 
         <main className="content">
-          {(hasUrgent || latestAlert) && (
+          {(showUrgent || alerts.length > 0) && (
             <div className="top-alerts" role="alert">
-              {hasUrgent && <div className="notice urgent"><TriangleAlert /><strong>긴급 확인이 필요한 항목이 있습니다</strong></div>}
-              {latestAlert && (
-                <div className="notice urgent"><BellRing />
-                  <span><strong>피상담자가 앱에서 도움을 요청했습니다</strong> <Timestamp value={latestAlert.createdAt} /></span>
-                </div>
-              )}
+              {showUrgent && <div className="notice urgent"><TriangleAlert /><strong>긴급 확인이 필요한 항목이 있습니다</strong></div>}
+              {alerts.slice(0, 3).map((alert) => (
+                <AlertBox key={alert.id} alert={alert} alias={aliasOf(alert.clientId)} onOpenClient={openClient} />
+              ))}
+              {alerts.length > 3 && <p className="alert-hint">이 밖에 처리하지 않은 도움 요청이 {alerts.length - 3}건 더 있어요.</p>}
             </div>
           )}
 
@@ -462,6 +954,12 @@ export default function Home() {
                   }}>더미 예시 넣기</button>
                 </div>
                 <div className="editor-body">
+                  <div className="editor-meta">
+                    <span><UserRound aria-hidden="true" /> {client.alias}</span>
+                    <label htmlFor="counsel-date">상담한 날</label>
+                    <input id="counsel-date" type="date" value={counselDate} max={todayDate || undefined} disabled={sending || analysis !== null}
+                      onChange={(event) => event.target.value && setPickedDate(event.target.value)} />
+                  </div>
                   <label htmlFor="note">상담 내용</label>
                   <textarea id="note" ref={noteInput} value={note} disabled={sending} spellCheck={false}
                     placeholder="상담 내용을 입력하세요. 데모에서는 더미 일지만 사용해 주세요."
@@ -501,6 +999,8 @@ export default function Home() {
                     ))}
                     <EvidenceText note={analysis.note} detected={detected} />
 
+                    <ChangePanel changes={changes} hasHistory={previousNotes.length > 0} />
+
                     {cats === null && (
                       <div className="approval-footer">
                         <span className="muted">{selectedCount}개 선택됨</span>
@@ -519,13 +1019,17 @@ export default function Home() {
                         </div>
                         <button type="button" className="text-button" onClick={() => {
                           updateNote("");
+                          setPickedDate(null);
                           noteInput.current?.focus();
                         }}>새 일지 작성</button>
                       </div>
                     )}
                   </div>
                 ) : (
-                  <p className="empty-text">{analysis ? "확인이 필요한 항목이 없어요." : "일지를 분석하면 확인이 필요한 항목이 여기에 표시됩니다."}</p>
+                  <>
+                    <p className="empty-text">{analysis ? "확인이 필요한 항목이 없어요." : "일지를 분석하면 확인이 필요한 항목이 여기에 표시됩니다."}</p>
+                    {analysis && <ChangePanel changes={changes} hasHistory={previousNotes.length > 0} />}
+                  </>
                 )}
                 {error && <div className="notice urgent form-error" role="alert"><CircleAlert /> {error}</div>}
               </section>
@@ -538,13 +1042,23 @@ export default function Home() {
                   <h2 id="client-heading">피상담자</h2>
                 </div>
                 <div className="client-body">
-                  <span>피상담자 ID</span>
-                  <strong>{CLIENT_ID}</strong>
+                  <span>가명</span>
+                  <strong>{client.alias}</strong>
+                  <span>마지막 상담</span>
+                  <strong>{lastDate ? `${formatDate(lastDate)}${todayDate ? ` (${agoLabel(daysBetween(lastDate, todayDate))})` : ""}` : "아직 없어요"}</strong>
+                  <span>앱 연결</span>
+                  <strong>{client.appLinked ? "연결됨" : "연결 안 됨"}</strong>
                 </div>
               </section>
             </aside>
             </>}
+            {activeSection === "clients" && todayDate && (
+              <ClientsPanel today={todayDate} clients={clients} sessions={allSessions} selectedId={clientId} listFailed={clientsFailed}
+                onSelect={selectClient} onOpenSessions={(id) => { selectClient(id); window.location.hash = "#history"; }} />
+            )}
             {activeSection === "history" && <RecentSessions sessions={sessions} />}
+            {activeSection === "compare" && <ComparePanel history={history} />}
+            {activeSection === "growth" && <GrowthPanel clientId={clientId} alias={client.alias} rewards={rewards} failed={rewardsFailed} />}
             {activeSection === "checkins" && <><CheckinPanel checkins={checkins} /><RequestPanel requests={requests} failed={requestsFailed} /></>}
           </div>
         </main>

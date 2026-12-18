@@ -4,12 +4,14 @@ import type { AlertDoc, Cat, CheckinDoc, Code, SessionDoc, Candidate } from "@/d
 const sessions = new Map<string, SessionDoc>();
 const sessionListeners = new Set<() => void>();
 const alerts: AlertDoc[] = [];
+const alertListeners = new Set<() => void>();
 const checkins: CheckinDoc[] = [];
 
 export async function saveSession(
   clientId: string,
   note: string,
   detected: Candidate[],
+  counselDate?: string,
 ): Promise<string> {
   const id = crypto.randomUUID();
   sessions.set(id, {
@@ -20,6 +22,7 @@ export async function saveSession(
     detected,
     approved: [],
     status: "pending",
+    ...(counselDate ? { counselDate } : {}),
   });
   sessionListeners.forEach((notify) => notify());
   return id;
@@ -59,9 +62,24 @@ export function subscribeSessions(clientId: string, cb: (items: SessionDoc[]) =>
   return () => sessionListeners.delete(notify);
 }
 
+export function subscribeAllSessions(cb: (items: SessionDoc[]) => void): () => void {
+  const notify = () => cb(Array.from(sessions.values()).toSorted((a, b) => b.createdAt - a.createdAt));
+  sessionListeners.add(notify);
+  notify();
+  return () => { sessionListeners.delete(notify); };
+}
+
 export function subscribeAlerts(cb: (items: AlertDoc[]) => void): () => void {
-  cb([...alerts]);
-  return () => {};
+  const notify = () => cb([...alerts]);
+  alertListeners.add(notify);
+  notify();
+  return () => { alertListeners.delete(notify); };
+}
+
+export async function markAlertHandled(alertId: string): Promise<void> {
+  const index = alerts.findIndex(({ id }) => id === alertId);
+  if (index >= 0) alerts[index] = { ...alerts[index], handled: true };
+  alertListeners.forEach((notify) => notify());
 }
 
 export function subscribeCheckins(clientId: string, cb: (items: CheckinDoc[]) => void): () => void {

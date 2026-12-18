@@ -20,7 +20,7 @@ function toMillis(value: unknown): number {
 /** Firestore 는 undefined 값을 저장하지 못하므로 JSON 변환으로 제거한다. */
 const clean = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
-export async function saveSession(clientId: string, note: string, detected: Candidate[]): Promise<string> {
+export async function saveSession(clientId: string, note: string, detected: Candidate[], counselDate?: string): Promise<string> {
   const ref = doc(collection(db, "sessions"));
   await setDoc(ref, {
     clientId,
@@ -29,6 +29,7 @@ export async function saveSession(clientId: string, note: string, detected: Cand
     detected: clean(detected),
     approved: [],
     status: "pending",
+    ...(counselDate ? { counselDate } : {}),
   });
   return ref.id;
 }
@@ -66,26 +67,32 @@ export async function approveSession(
   return { cats };
 }
 
+function toSession(d: { id: string; data(options: { serverTimestamps: "estimate" }): DocumentData }): SessionDoc {
+  const data = d.data({ serverTimestamps: "estimate" });
+  return {
+    id: d.id,
+    clientId: data.clientId as string,
+    note: typeof data.note === "string" ? data.note : "", // 원문 저장 전에 만든 일지는 note 가 없다
+    createdAt: toMillis(data.createdAt),
+    detected: (data.detected ?? []) as Candidate[],
+    approved: (data.approved ?? []) as { code: Code; level: number }[],
+    status: data.status as SessionDoc["status"],
+    ...(typeof data.counselDate === "string" ? { counselDate: data.counselDate } : {}),
+  };
+}
+
 /** 해당 아동의 일지를 최신순으로 실시간 구독한다. 반환값은 구독 해제 함수. */
 export function subscribeSessions(clientId: string, cb: (items: SessionDoc[]) => void): () => void {
   // orderBy 를 서버에 걸면 복합 인덱스가 필요하므로, where 만 서버에서 하고 정렬은 여기서 한다.
   const q = query(collection(db, "sessions"), where("clientId", "==", clientId));
-  return onSnapshot(q, (snap) => {
-    const items = snap.docs.map((d): SessionDoc => {
-      const data = d.data({ serverTimestamps: "estimate" }) as DocumentData;
-      return {
-        id: d.id,
-        clientId: data.clientId as string,
-        note: typeof data.note === "string" ? data.note : "", // 원문 저장 전에 만든 일지는 note 가 없다
-        createdAt: toMillis(data.createdAt),
-        detected: (data.detected ?? []) as Candidate[],
-        approved: (data.approved ?? []) as { code: Code; level: number }[],
-        status: data.status as SessionDoc["status"],
-      };
-    });
-    items.sort((a, b) => b.createdAt - a.createdAt);
-    cb(items);
-  });
+  return onSnapshot(q, (snap) => cb(snap.docs.map(toSession).toSorted((a, b) => b.createdAt - a.createdAt)));
+}
+
+/** 모든 피상담자의 일지를 최신순으로 구독한다(달력과 피상담자별 마지막 상담일 계산용). */
+export function subscribeAllSessions(cb: (items: SessionDoc[]) => void, onError?: () => void): () => void {
+  return onSnapshot(collection(db, "sessions"), (snap) => {
+    cb(snap.docs.map(toSession).toSorted((a, b) => b.createdAt - a.createdAt));
+  }, () => onError?.());
 }
 
 /** 위기 알림(alerts)을 최근 20개 실시간 구독한다. */

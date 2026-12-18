@@ -11,6 +11,7 @@ import 'data/feed_repository.dart';
 import 'data/growth_repository.dart';
 import 'data/persona_repository.dart';
 import 'data/report_repository.dart';
+import 'data/reward_repository.dart';
 import 'home_page.dart';
 import 'models/age_band.dart';
 import 'persona/persona.dart';
@@ -26,6 +27,7 @@ class AppShell extends StatefulWidget {
     this.personaRepository,
     this.ageRepository,
     this.reportRepository,
+    this.rewardFeed,
   });
 
   final FeedRepository? feedRepository;
@@ -33,6 +35,7 @@ class AppShell extends StatefulWidget {
   final PersonaRepository? personaRepository;
   final AgeRepository? ageRepository;
   final ReportRepository? reportRepository;
+  final RewardFeed? rewardFeed;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -44,6 +47,7 @@ class _AppShellState extends State<AppShell> {
   late final PersonaRepository _personaRepository;
   late final AgeRepository _ageRepository;
   late final ReportRepository _reportRepository;
+  RewardSync? _rewardSync;
 
   StreamSubscription<Persona?>? _personaSub;
   StreamSubscription<AgeBand?>? _ageSub;
@@ -64,6 +68,15 @@ class _AppShellState extends State<AppShell> {
     _personaRepository = widget.personaRepository ?? createPersonaRepository();
     _ageRepository = widget.ageRepository ?? createAgeRepository();
     _reportRepository = widget.reportRepository ?? createReportRepository();
+
+    // 상담사가 웹에서 준 물방울·햇살을 성장 데이터에 반영한다.
+    final Object growth = _growthRepository;
+    if (growth is GrowthActions) {
+      _rewardSync = RewardSync(
+        feed: widget.rewardFeed ?? createRewardFeed(),
+        actions: growth,
+      )..start();
+    }
 
     _personaSub = _personaRepository.watch().listen(
       (Persona? value) {
@@ -110,6 +123,7 @@ class _AppShellState extends State<AppShell> {
   void dispose() {
     _personaSub?.cancel();
     _ageSub?.cancel();
+    unawaited(_rewardSync?.dispose());
     super.dispose();
   }
 

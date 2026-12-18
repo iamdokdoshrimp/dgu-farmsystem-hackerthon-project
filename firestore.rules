@@ -1,0 +1,50 @@
+rules_version = '2';
+// Firebase 콘솔 > Firestore Database > 규칙 탭에 이 내용을 붙여넣고 게시한다. (해커톤 데모용: 로그인 없음)
+// 실서비스에서는 로그인(상담사/아동 구분)과 담당 관계 검사를 추가해야 한다. 특히 sessions 에는 일지 원문(note)이 있으므로
+// 지금처럼 read 를 모두에게 열어 두면 안 된다. 실제 상담 내용은 절대 넣지 않는다(더미 데이터만).
+service cloud.firestore {
+  match /databases/{db}/documents {
+    // 상담사 일지. 원문(note)과 감지 결과 저장 (AGENTS.md D-13). 앱은 읽지 않는다.
+    match /sessions/{id} {
+      allow read: if true;
+      // counselDate: 상담한 날(YYYY-MM-DD). 직접 고르지 않으면 보내지 않는다.
+      allow create: if request.resource.data.keys().hasOnly(['clientId','note','createdAt','detected','approved','status','counselDate']);
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approved','status']);
+    }
+
+    // 상담사가 관리하는 피상담자 목록. 실명 없이 가명(alias)만 받는다. (데모 아동 demo-child-01 은 목록에 항상 있어서 저장하지 않는다)
+    match /clients/{client} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['alias','createdAt'])
+                    && request.resource.data.alias is string
+                    && request.resource.data.alias.size() > 0
+                    && request.resource.data.alias.size() <= 20;
+    }
+
+    // 앱이 읽는 안내 카드. 원문·내부 코드는 규칙으로도 막는다.
+    match /app_feed/{child}/cards/{card} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['cat','level','createdAt','read']);
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+    }
+
+    // 상담사가 주는 성장 보상(물방울·햇살). 앱이 읽어서 적용한다. 되돌리거나 지울 수 없다.
+    match /app_feed/{child}/rewards/{reward} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['kind','createdAt'])
+                    && request.resource.data.kind in ['counseling','progress','goal','program'];
+    }
+
+    // 앱 → 상담사
+    match /alerts/{id} {
+      allow read, create: if true;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['handled']);
+    }
+    match /checkins/{id} { allow read, create: if true; }
+    match /requests/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['clientId','key','createdAt'])
+                    && request.resource.data.key in ['help','meet','talk','tired'];
+    }
+  }
+}

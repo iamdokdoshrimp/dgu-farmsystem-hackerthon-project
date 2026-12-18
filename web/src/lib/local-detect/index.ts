@@ -4,6 +4,7 @@ import { dismissesDisclosure } from "./context";
 import { GUARDIAN, mentionContext, sentenceContext } from "./mentions";
 import { ALONE_FOR_DAYS, DEPARTED_AND_ALONE, LEFT_HOME, ORDINARY_DEPARTURE, PRIVACY_PATTERNS, RULES, type RuleCode } from "./rules";
 import { sameParagraph, splitSentences } from "./sentences";
+import { addMultiFromTerms, matchTerms } from "./terms";
 
 const ABUSE_CODES = new Set<Code>(["PHY", "EMO", "SEX", "NEG", "ABD"]);
 const PEER_ACTION_CODES = new Set<Code>(["PHY", "EMO", "SEX"]);
@@ -102,6 +103,8 @@ export function detect(note: string): Candidate[] {
   const sentences = splitSentences(note);
   const contexts = sentences.map(({ text }) => sentenceContext(text));
   const abuseStarts = new Set<number>();
+  const multiAux: Evidence[] = []; // "복합 학대"를 직접 적은 문장
+  let multiAuxDenied = true;
 
   for (const [index, evidence] of sentences.entries()) {
     const context = contexts[index];
@@ -156,6 +159,17 @@ export function detect(note: string): Candidate[] {
       });
     }
 
+    // 분류표의 임상 용어(taxonomy.ts)
+    const terms = matchTerms(evidence.text);
+    for (const hit of terms.hits) {
+      if (hit.countsForMulti) abuseStarts.add(evidence.start);
+      addHit(results, hit.code, { evidence, score: hit.score, strong: hit.strong, flags: hit.flags, pastOnly: hit.pastOnly, countsForMulti: hit.countsForMulti });
+    }
+    if (terms.multiAux) {
+      multiAux.push(evidence);
+      multiAuxDenied &&= terms.multiAux.denied;
+    }
+
     const previous = sentences[index - 1];
     const prior = contexts[index - 1];
     const nearbyDeparture = previous && sameParagraph(note, previous, evidence) && !ORDINARY_DEPARTURE.test(prior.text)
@@ -176,5 +190,5 @@ export function detect(note: string): Candidate[] {
     }
   }
 
-  return collectCandidates(results);
+  return addMultiFromTerms(collectCandidates(results), multiAux, multiAuxDenied, BASE_LEVEL.MUL);
 }
