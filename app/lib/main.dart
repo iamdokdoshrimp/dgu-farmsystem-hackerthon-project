@@ -1,8 +1,8 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
+import 'app_shell.dart';
 import 'firebase_options.dart';
-import 'home_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,7 +43,7 @@ class MyApp extends StatelessWidget {
           bodySmall: baseTheme.textTheme.bodySmall?.copyWith(fontSize: 16),
         ),
       ),
-      home: const HomePage(),
+      home: const AppShell(),
     );
   }
 }

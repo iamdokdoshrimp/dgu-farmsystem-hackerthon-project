@@ -20,7 +20,8 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { APP_CATEGORY, CAT_LABEL, CODE_LABEL } from "@/detect/categories";
 import type { AlertDoc, Candidate, Cat, CheckinDoc, Flag, SessionDoc } from "@/detect/types";
-import { approveSession, isLive, saveSession, subscribeAlerts, subscribeCheckins, subscribeSessions } from "@/lib/data-source";
+import { approveSession, isLive, saveSession, subscribeAlerts, subscribeCheckins, subscribeRequests, subscribeSessions } from "@/lib/data-source";
+import { REQUEST_LABEL, type RequestDoc } from "@/lib/api/requests";
 import { detect } from "@/lib/local-detect";
 import { findSupportingContext } from "@/lib/local-detect/context";
 
@@ -40,7 +41,7 @@ const NAVIGATION = [
 const PAGE_HEADING: Record<string, { title: string; description: string }> = {
   journal: { title: "상담 일지", description: "상담 내용을 입력하고, 확인이 필요한 신호를 검토해 보세요." },
   history: { title: "최근 일지", description: "승인한 일지의 감지 결과입니다. 일지 원문은 서버에 저장되지 않아요." },
-  checkins: { title: "기분 체크인", description: "피상담자가 앱에서 남긴 오늘의 기분입니다. 최근 20건까지 보여요." },
+  checkins: { title: "기분 체크인", description: "피상담자가 앱에서 남긴 기분과, 선생님께 고른 말입니다. 최근 20건까지 보여요." },
 };
 
 const LEVEL_LABEL = ["경고", "일반", "주의", "긴급"] as const;
@@ -190,6 +191,27 @@ function RecentSessions({ sessions }: { sessions: SessionDoc[] }) {
   );
 }
 
+function RequestPanel({ requests }: { requests: RequestDoc[] }) {
+  return (
+    <section className="panel" id="requests" aria-labelledby="requests-heading">
+      <div className="panel-heading">
+        <span className="section-icon"><BellRing /></span>
+        <h2 id="requests-heading">선생님께 하고 싶은 말</h2>
+      </div>
+      {requests.length ? (
+        <ol className="checkin-list">
+          {requests.map(({ id, key, createdAt }) => (
+            <li key={id}>
+              <span className={`badge ${key === "help" ? "level-3" : "code-badge"}`}>{REQUEST_LABEL[key]}</span>
+              <Timestamp value={createdAt} />
+            </li>
+          ))}
+        </ol>
+      ) : <p className="empty-text">아직 받은 말이 없어요.</p>}
+    </section>
+  );
+}
+
 function CheckinPanel({ checkins }: { checkins: CheckinDoc[] }) {
   return (
     <section className="panel" id="checkins" aria-labelledby="checkins-heading">
@@ -223,6 +245,7 @@ export default function Home() {
   const [sessions, setSessions] = useState<SessionDoc[]>([]);
   const [alerts, setAlerts] = useState<AlertDoc[]>([]);
   const [checkins, setCheckins] = useState<CheckinDoc[]>([]);
+  const [requests, setRequests] = useState<RequestDoc[]>([]);
   const [activeSection, setActiveSection] = useState("journal");
   const noteInput = useRef<HTMLTextAreaElement>(null);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
@@ -232,6 +255,7 @@ export default function Home() {
       subscribeSessions(CLIENT_ID, (items) => setSessions(items.toSorted((a, b) => b.createdAt - a.createdAt))),
       subscribeAlerts((items) => setAlerts(items.filter(({ clientId, handled }) => clientId === CLIENT_ID && !handled)
         .sort((a, b) => b.createdAt - a.createdAt))),
+      subscribeRequests(CLIENT_ID, setRequests),
       subscribeCheckins(CLIENT_ID, (items) => setCheckins(items.toSorted((a, b) => b.createdAt - a.createdAt).slice(0, 20))),
     ];
     const updateNavigation = () => {
@@ -443,7 +467,7 @@ export default function Home() {
             </aside>
             </>}
             {activeSection === "history" && <RecentSessions sessions={sessions} />}
-            {activeSection === "checkins" && <CheckinPanel checkins={checkins} />}
+            {activeSection === "checkins" && <><CheckinPanel checkins={checkins} /><RequestPanel requests={requests} /></>}
           </div>
         </main>
       </div>

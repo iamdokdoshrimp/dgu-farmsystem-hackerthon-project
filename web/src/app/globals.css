@@ -129,7 +129,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 
 .dashboard { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(230px, .43fr); gap: 22px; }
 .primary-column, .context-column { display: grid; gap: 20px; min-width: 0; }
-.dashboard > #history, .dashboard > #checkins { grid-column: 1 / -1; }
+.dashboard > #history, .dashboard > #checkins, .dashboard > #requests { grid-column: 1 / -1; }
 .panel { min-width: 0; background: var(--surface); border: 0; border-radius: var(--radius); box-shadow: none; }
 .panel-heading { display: flex; gap: 11px; align-items: center; padding: 20px 22px; }
 .panel-heading h2 { margin: 0; font-size: 20px; font-weight: 750; letter-spacing: -.045em; }
@@ -243,7 +243,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .history-list p { margin: 0; overflow-wrap: anywhere; }
 .badge-list:empty { display: none; }
 .checkin-list { margin: 0 18px 16px; }
-.checkin-list li { display: flex; align-items: center; gap: 9px; padding: 8px 0; border-top: 1px solid var(--line); }
+.checkin-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; padding: 8px 0; border-top: 1px solid var(--line); }
 .checkin-list .mood { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 50%; background: var(--bubble); font-size: 18px; }
 .checkin-list strong, .checkin-list time { display: block; font-size: 12px; }
 .checkin-list time { color: var(--muted); }

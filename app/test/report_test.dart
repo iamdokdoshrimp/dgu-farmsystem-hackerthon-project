@@ -73,23 +73,6 @@ void main() {
     await tester.pump(const Duration(seconds: 9));
   });
 
-  testWidgets('홈의 "지금 힘들어요" 버튼은 알림을 보내지 않는다', (tester) async {
-    await bigView(tester);
-    final report = FakeReportRepository();
-    await tester.pumpWidget(MaterialApp(
-      home: HomePage(
-        repository: FakeFeedRepository(),
-        growthRepository: LocalGrowthRepository(store: MemoryGrowthStore()),
-        reportRepository: report,
-      ),
-    ));
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.tap(find.text('지금 힘들어요'));
-    await tester.pumpAndSettle(const Duration(milliseconds: 300));
-    expect(report.alertCount, 0);
-    await tester.pump(const Duration(seconds: 9));
-  });
-
   testWidgets('챗봇에서 기분을 고르면 onMood 로 1~5 가 전달된다', (tester) async {
     await bigView(tester);
     await tester.runAsync(() async {

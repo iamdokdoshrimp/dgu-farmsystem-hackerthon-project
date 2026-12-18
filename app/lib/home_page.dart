@@ -10,6 +10,7 @@ import 'data/report_repository.dart';
 import 'disguise_page.dart';
 import 'emergency_sheet.dart';
 import 'growth_card.dart';
+import 'models/age_band.dart';
 import 'models/categories.dart';
 import 'models/feed_card.dart';
 import 'models/feed_merge.dart';
@@ -26,12 +27,18 @@ class HomePage extends StatefulWidget {
     this.growthRepository,
     this.reportRepository,
     this.personaRepository,
+    this.persona = Persona.friendly,
+    this.ageBand = AgeBand.highElem,
+    this.onCatsChanged,
   });
 
   final FeedRepository? repository;
   final GrowthRepository? growthRepository;
   final ReportRepository? reportRepository;
   final PersonaRepository? personaRepository;
+  final Persona persona;
+  final AgeBand ageBand;
+  final ValueChanged<List<String>>? onCatsChanged;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -41,16 +48,13 @@ class _HomePageState extends State<HomePage> {
   late final FeedRepository _feedRepository;
   late final ReportRepository _report;
   late final PersonaRepository _personaRepository;
+
   final List<String> _cats = <String>[];
 
   StreamSubscription<List<FeedCard>>? _feedSubscription;
-  StreamSubscription<Persona?>? _personaSubscription;
 
   List<FeedCard> _cards = <FeedCard>[];
   String? _feedErrorMessage;
-  Persona? _selectedPersona;
-
-  Persona get _effectivePersona => _selectedPersona ?? Persona.friendly;
 
   @override
   void initState() {
@@ -61,6 +65,7 @@ class _HomePageState extends State<HomePage> {
 
     _feedSubscription = _feedRepository.watch().listen(
       (List<FeedCard> cards) {
+        final List<String> nextCats = _extractCats(cards);
         if (!mounted) {
           return;
         }
@@ -69,8 +74,9 @@ class _HomePageState extends State<HomePage> {
           _feedErrorMessage = null;
           _cats
             ..clear()
-            ..addAll(_extractCats(cards));
+            ..addAll(nextCats);
         });
+        widget.onCatsChanged?.call(List<String>.unmodifiable(nextCats));
       },
       onError: (Object error, StackTrace stackTrace) {
         debugPrint('Feed subscribe error: $error');
@@ -83,24 +89,11 @@ class _HomePageState extends State<HomePage> {
         });
       },
     );
-
-    _personaSubscription = _personaRepository.watch().listen(
-      (Persona? p) {
-        if (!mounted) {
-          return;
-        }
-        setState(() {
-          _selectedPersona = p;
-        });
-      },
-      onError: (_, _) {},
-    );
   }
 
   @override
   void dispose() {
     _feedSubscription?.cancel();
-    _personaSubscription?.cancel();
     super.dispose();
   }
 
@@ -144,104 +137,106 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Widget _buildFeedArea(BuildContext context) {
-    final TextTheme textTheme = Theme.of(context).textTheme;
-    if (_feedErrorMessage != null) {
-      return Center(
-        child: Text(
-          _feedErrorMessage!,
-          textAlign: TextAlign.center,
+  Widget _buildTalkCard(Persona persona) {
+    final String name = personaInfo(persona).name;
+
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ChatbotScreen(
+                cats: _cats,
+                onCrisis: () {
+                  unawaited(_report.sendCrisisAlert());
+                },
+                onMood: (int mood) {
+                  unawaited(_report.sendCheckin(mood));
+                },
+              ),
+            ),
+          );
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: <Widget>[
+              HaruFace(
+                kind: _faceKindForPersona(persona),
+                size: 56,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '나랑 이야기할래?',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text('$name랑 이야기해요'),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right),
+            ],
+          ),
         ),
-      );
+      ),
+    );
+  }
+
+  List<Widget> _buildFeedWidgets() {
+    if (_feedErrorMessage != null) {
+      return <Widget>[
+        const SizedBox(height: 8),
+        Center(
+          child: Text(
+            _feedErrorMessage!,
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ];
     }
 
     final List<FeedCard> mergedCards = mergeByCategory(_cards);
 
     if (mergedCards.isEmpty) {
-      return const Center(
-        child: Text(
-          '아직 새로운 소식이 없어요',
-          textAlign: TextAlign.center,
+      return const <Widget>[
+        SizedBox(height: 8),
+        Center(
+          child: Text(
+            '아직 새로운 소식이 없어요',
+            textAlign: TextAlign.center,
+          ),
         ),
-      );
+      ];
     }
 
-    return ListView.separated(
-      itemCount: mergedCards.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (BuildContext context, int index) {
-        final FeedCard card = mergedCards[index];
-        return Material(
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () {
-              if (card.cat == 'emergency') {
-                showEmergencySheet(context);
-                return;
-              }
-
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => ResourcesPage(cat: card.cat),
-                ),
-              );
-            },
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Container(
-                    width: 8,
-                    decoration: BoxDecoration(
-                      color: _levelStripColor(card.level),
-                      borderRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(14),
-                        bottomLeft: Radius.circular(14),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            catLabel(card.cat),
-                            style: textTheme.titleMedium,
-                          ),
-                          if (card.count >= 2) ...<Widget>[
-                            const SizedBox(height: 4),
-                            Text(
-                              '소식 ${card.count}개',
-                              style: textTheme.labelSmall,
-                            ),
-                          ],
-                          if (card.createdAt != null) ...<Widget>[
-                            const SizedBox(height: 6),
-                            Text(
-                              _formatDateTime(card.createdAt!),
-                              style: textTheme.bodySmall,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
+    final TextTheme textTheme = Theme.of(context).textTheme;
+    return <Widget>[
+      const SizedBox(height: 8),
+      for (int index = 0; index < mergedCards.length; index++) ...<Widget>[
+        _FeedTile(
+          card: mergedCards[index],
+          stripColor: _levelStripColor(mergedCards[index].level),
+          textTheme: textTheme,
+          formatDateTime: _formatDateTime,
+        ),
+        if (index != mergedCards.length - 1) const SizedBox(height: 12),
+      ],
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
-    final Persona persona = _effectivePersona;
+    final Persona persona = widget.persona;
 
     return Scaffold(
       appBar: AppBar(
@@ -252,7 +247,7 @@ class _HomePageState extends State<HomePage> {
               MaterialPageRoute<void>(
                 builder: (_) => PersonaPickerPage(
                   repository: _personaRepository,
-                  initial: _selectedPersona,
+                  initial: persona,
                 ),
               ),
             );
@@ -267,11 +262,10 @@ class _HomePageState extends State<HomePage> {
         actions: <Widget>[
           IconButton(
             onPressed: () {
-              Navigator.of(context).pushAndRemoveUntil(
+              Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => const DisguisePage(),
                 ),
-                (Route<dynamic> route) => false,
               );
             },
             icon: const Icon(Icons.wb_sunny_outlined),
@@ -279,65 +273,103 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-        child: Column(
-          children: <Widget>[
-            GrowthCard(
-              repository: widget.growthRepository,
-              speech: greetingFor(persona, DateTime.now()),
-            ),
-            const SizedBox(height: 12),
-            MoodRow(
-              onPick: (int mood) {
-                unawaited(_report.sendCheckin(mood));
-              },
-            ),
-            const SizedBox(height: 12),
-            Expanded(child: _buildFeedArea(context)),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => ChatbotScreen(
-                        cats: _cats,
-                        onCrisis: () {
-                          unawaited(_report.sendCrisisAlert());
-                        },
-                        onMood: (int mood) {
-                          unawaited(_report.sendCheckin(mood));
-                        },
-                      ),
-                    ),
-                  );
-                },
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(56),
-                ),
-                child: const Text('이야기하기'),
-              ),
-            ),
-          ],
-        ),
-      ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: () {
-              showEmergencySheet(context);
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        children: <Widget>[
+          GrowthCard(
+            repository: widget.growthRepository,
+            speech: greetingFor(persona, DateTime.now()),
+          ),
+          const SizedBox(height: 12),
+          MoodRow(
+            onPick: (int mood) {
+              unawaited(_report.sendCheckin(mood));
             },
-            style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(60),
-              backgroundColor: const Color(0xFFFF8A65),
-              foregroundColor: const Color(0xFF3E2723),
-              textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 12),
+          _buildTalkCard(persona),
+          ..._buildFeedWidgets(),
+        ],
+      ),
+    );
+  }
+}
+
+class _FeedTile extends StatelessWidget {
+  const _FeedTile({
+    required this.card,
+    required this.stripColor,
+    required this.textTheme,
+    required this.formatDateTime,
+  });
+
+  final FeedCard card;
+  final Color stripColor;
+  final TextTheme textTheme;
+  final String Function(DateTime) formatDateTime;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () {
+          if (card.cat == 'emergency') {
+            showEmergencySheet(context);
+            return;
+          }
+
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => ResourcesPage(cat: card.cat),
             ),
-            child: const Text('지금 힘들어요'),
+          );
+        },
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Container(
+                width: 8,
+                decoration: BoxDecoration(
+                  color: stripColor,
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(14),
+                    bottomLeft: Radius.circular(14),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        catLabel(card.cat),
+                        style: textTheme.titleMedium,
+                      ),
+                      if (card.count >= 2) ...<Widget>[
+                        const SizedBox(height: 4),
+                        Text(
+                          '소식 ${card.count}개',
+                          style: textTheme.labelSmall,
+                        ),
+                      ],
+                      if (card.createdAt != null) ...<Widget>[
+                        const SizedBox(height: 6),
+                        Text(
+                          formatDateTime(card.createdAt!),
+                          style: textTheme.bodySmall,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

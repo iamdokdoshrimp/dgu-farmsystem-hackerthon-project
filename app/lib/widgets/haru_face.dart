@@ -34,10 +34,7 @@ class HaruFace extends StatelessWidget {
     );
 
     if (semanticsLabel != null) {
-      return Semantics(
-        label: semanticsLabel!,
-        child: painted,
-      );
+      return Semantics(label: semanticsLabel!, child: painted);
     }
 
     return ExcludeSemantics(child: painted);
@@ -76,11 +73,7 @@ class _HaruFacePainter extends CustomPainter {
       canvas.translate(c.dx, c.dy);
       canvas.rotate(angle);
       canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(0, -distance),
-          width: w,
-          height: h,
-        ),
+        Rect.fromCenter(center: Offset(0, -distance), width: w, height: h),
         paint,
       );
       canvas.restore();
@@ -92,10 +85,7 @@ class _HaruFacePainter extends CustomPainter {
 
     final Paint face = Paint()
       ..shader = RadialGradient(
-        colors: <Color>[
-          const Color(0xFFFFECB3),
-          const Color(0xFFFFD54F),
-        ],
+        colors: <Color>[const Color(0xFFFFECB3), const Color(0xFFFFD54F)],
         stops: const <double>[0.25, 1.0],
       ).createShader(Rect.fromCircle(center: c, radius: r));
 
@@ -171,7 +161,13 @@ class _HaruFacePainter extends CustomPainter {
     canvas.drawCircle(Offset(c.dx + s * 0.075, c.dy - s * 0.03), r, eye);
   }
 
-  void _drawSmile(Canvas canvas, Offset c, double s, {double width = 0.16, double depth = 0.08}) {
+  void _drawSmile(
+    Canvas canvas,
+    Offset c,
+    double s, {
+    double width = 0.16,
+    double depth = 0.08,
+  }) {
     final Path path = Path()
       ..moveTo(c.dx - s * width / 2, c.dy + s * 0.06)
       ..quadraticBezierTo(
@@ -184,7 +180,8 @@ class _HaruFacePainter extends CustomPainter {
   }
 
   void _drawBlush(Canvas canvas, Offset c, double s) {
-    final Paint blush = Paint()..color = const Color(0xFFF48FB1).withValues(alpha: 0.35);
+    final Paint blush = Paint()
+      ..color = const Color(0xFFF48FB1).withValues(alpha: 0.35);
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(c.dx - s * 0.11, c.dy + s * 0.02),
@@ -213,10 +210,20 @@ class _HaruFacePainter extends CustomPainter {
     final Paint p = _linePaint(s);
     final Path leftEye = Path()
       ..moveTo(c.dx - s * 0.125, c.dy - s * 0.01)
-      ..quadraticBezierTo(c.dx - s * 0.075, c.dy - s * 0.07, c.dx - s * 0.025, c.dy - s * 0.01);
+      ..quadraticBezierTo(
+        c.dx - s * 0.075,
+        c.dy - s * 0.07,
+        c.dx - s * 0.025,
+        c.dy - s * 0.01,
+      );
     final Path rightEye = Path()
       ..moveTo(c.dx + s * 0.025, c.dy - s * 0.01)
-      ..quadraticBezierTo(c.dx + s * 0.075, c.dy - s * 0.07, c.dx + s * 0.125, c.dy - s * 0.01);
+      ..quadraticBezierTo(
+        c.dx + s * 0.075,
+        c.dy - s * 0.07,
+        c.dx + s * 0.125,
+        c.dy - s * 0.01,
+      );
     canvas.drawPath(leftEye, p);
     canvas.drawPath(rightEye, p);
 
@@ -272,44 +279,51 @@ class _HaruFacePainter extends CustomPainter {
 
     final Path smile = Path()
       ..moveTo(c.dx - s * 0.05, c.dy + s * 0.065)
-      ..quadraticBezierTo(c.dx + s * 0.015, c.dy + s * 0.09, c.dx + s * 0.07, c.dy + s * 0.05);
+      ..quadraticBezierTo(
+        c.dx + s * 0.015,
+        c.dy + s * 0.09,
+        c.dx + s * 0.07,
+        c.dy + s * 0.05,
+      );
     canvas.drawPath(smile, _linePaint(s));
   }
 
   void _drawMood1(Canvas canvas, Offset c, double s) {
+    // 슬픈 눈썹: 안쪽이 올라가고 바깥쪽이 내려간다(안쪽이 낮으면 화난 얼굴이 된다).
     final Paint brow = _linePaint(s);
     canvas.drawLine(
-      Offset(c.dx - s * 0.13, c.dy - s * 0.1),
-      Offset(c.dx - s * 0.05, c.dy - s * 0.075),
+      Offset(c.dx - s * 0.13, c.dy - s * 0.075),
+      Offset(c.dx - s * 0.05, c.dy - s * 0.115),
       brow,
     );
     canvas.drawLine(
-      Offset(c.dx + s * 0.05, c.dy - s * 0.075),
-      Offset(c.dx + s * 0.13, c.dy - s * 0.1),
+      Offset(c.dx + s * 0.05, c.dy - s * 0.115),
+      Offset(c.dx + s * 0.13, c.dy - s * 0.075),
       brow,
     );
 
-    final Paint eye = _linePaint(s);
-    final Path leftEye = Path()
-      ..moveTo(c.dx - s * 0.11, c.dy - s * 0.02)
-      ..quadraticBezierTo(c.dx - s * 0.075, c.dy, c.dx - s * 0.04, c.dy - s * 0.02);
-    final Path rightEye = Path()
-      ..moveTo(c.dx + s * 0.04, c.dy - s * 0.02)
-      ..quadraticBezierTo(c.dx + s * 0.075, c.dy, c.dx + s * 0.11, c.dy - s * 0.02);
-    canvas.drawPath(leftEye, eye);
-    canvas.drawPath(rightEye, eye);
+    _drawDotEyes(canvas, c, s);
 
     final Path mouth = Path()
-      ..moveTo(c.dx - s * 0.08, c.dy + s * 0.09)
-      ..quadraticBezierTo(c.dx, c.dy + s * 0.05, c.dx + s * 0.08, c.dy + s * 0.09);
+      ..moveTo(c.dx - s * 0.07, c.dy + s * 0.1)
+      ..quadraticBezierTo(
+        c.dx,
+        c.dy + s * 0.05,
+        c.dx + s * 0.07,
+        c.dy + s * 0.1,
+      );
     canvas.drawPath(mouth, _linePaint(s));
 
-    final Path tear = Path()
-      ..moveTo(c.dx + s * 0.12, c.dy + s * 0.005)
-      ..quadraticBezierTo(c.dx + s * 0.145, c.dy + s * 0.05, c.dx + s * 0.115, c.dy + s * 0.08)
-      ..quadraticBezierTo(c.dx + s * 0.095, c.dy + s * 0.05, c.dx + s * 0.12, c.dy + s * 0.005);
+    // 양쪽 눈 아래로 눈물
     final Paint tearPaint = Paint()..color = const Color(0xFF64B5F6);
-    canvas.drawPath(tear, tearPaint);
+    for (final double side in <double>[-1, 1]) {
+      final double x = c.dx + side * s * 0.075;
+      final Path tear = Path()
+        ..moveTo(x, c.dy + s * 0.0)
+        ..quadraticBezierTo(x + s * 0.03, c.dy + s * 0.045, x, c.dy + s * 0.075)
+        ..quadraticBezierTo(x - s * 0.03, c.dy + s * 0.045, x, c.dy + s * 0.0);
+      canvas.drawPath(tear, tearPaint);
+    }
   }
 
   void _drawMood2(Canvas canvas, Offset c, double s) {
@@ -329,8 +343,18 @@ class _HaruFacePainter extends CustomPainter {
 
     final Path mouth = Path()
       ..moveTo(c.dx - s * 0.07, c.dy + s * 0.08)
-      ..quadraticBezierTo(c.dx - s * 0.035, c.dy + s * 0.06, c.dx, c.dy + s * 0.08)
-      ..quadraticBezierTo(c.dx + s * 0.035, c.dy + s * 0.1, c.dx + s * 0.07, c.dy + s * 0.08);
+      ..quadraticBezierTo(
+        c.dx - s * 0.035,
+        c.dy + s * 0.06,
+        c.dx,
+        c.dy + s * 0.08,
+      )
+      ..quadraticBezierTo(
+        c.dx + s * 0.035,
+        c.dy + s * 0.1,
+        c.dx + s * 0.07,
+        c.dy + s * 0.08,
+      );
     canvas.drawPath(mouth, _linePaint(s));
   }
 
@@ -353,10 +377,20 @@ class _HaruFacePainter extends CustomPainter {
     final Paint p = _linePaint(s);
     final Path leftEye = Path()
       ..moveTo(c.dx - s * 0.125, c.dy - s * 0.01)
-      ..quadraticBezierTo(c.dx - s * 0.075, c.dy - s * 0.07, c.dx - s * 0.025, c.dy - s * 0.01);
+      ..quadraticBezierTo(
+        c.dx - s * 0.075,
+        c.dy - s * 0.07,
+        c.dx - s * 0.025,
+        c.dy - s * 0.01,
+      );
     final Path rightEye = Path()
       ..moveTo(c.dx + s * 0.025, c.dy - s * 0.01)
-      ..quadraticBezierTo(c.dx + s * 0.075, c.dy - s * 0.07, c.dx + s * 0.125, c.dy - s * 0.01);
+      ..quadraticBezierTo(
+        c.dx + s * 0.075,
+        c.dy - s * 0.07,
+        c.dx + s * 0.125,
+        c.dy - s * 0.01,
+      );
     canvas.drawPath(leftEye, p);
     canvas.drawPath(rightEye, p);
 

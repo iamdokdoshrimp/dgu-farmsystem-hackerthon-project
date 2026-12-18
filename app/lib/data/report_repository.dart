@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 abstract class ReportRepository {
   Future<void> sendCheckin(int mood);
   Future<void> sendCrisisAlert();
+  Future<void> sendMessage(String key);
 }
 
 class AlertThrottle {
@@ -29,6 +30,8 @@ class AlertThrottle {
     return false;
   }
 }
+
+const Set<String> _allowedMessageKeys = <String>{'help', 'meet', 'talk', 'tired'};
 
 /// 오프라인이어도 앱이 멈추지 않게 기다리지 않고 보낸다. 실패는 조용히 삼킨다(내용은 남기지 않는다).
 void _fireAndForget(String collection, Map<String, dynamic> data) {
@@ -79,6 +82,18 @@ class FirestoreReportRepository implements ReportRepository {
     }
     return Future<void>.value();
   }
+
+  @override
+  Future<void> sendMessage(String key) {
+    if (_allowedMessageKeys.contains(key)) {
+      _fireAndForget('requests', <String, dynamic>{
+        'clientId': _clientId,
+        'key': key,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
+    return Future<void>.value();
+  }
 }
 
 class FakeReportRepository implements ReportRepository {
@@ -87,6 +102,7 @@ class FakeReportRepository implements ReportRepository {
 
   final List<int> checkins = <int>[];
   int alertCount = 0;
+  final List<String> messages = <String>[];
 
   final AlertThrottle _throttle;
 
@@ -102,6 +118,14 @@ class FakeReportRepository implements ReportRepository {
   Future<void> sendCrisisAlert() {
     if (_throttle.allow()) {
       alertCount += 1;
+    }
+    return Future<void>.value();
+  }
+
+  @override
+  Future<void> sendMessage(String key) {
+    if (_allowedMessageKeys.contains(key)) {
+      messages.add(key);
     }
     return Future<void>.value();
   }
