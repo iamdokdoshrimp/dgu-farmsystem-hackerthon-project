@@ -1092,7 +1092,7 @@ export default function Home() {
                   <textarea id="note" ref={noteInput} value={note} disabled={sending} spellCheck={false}
                     placeholder="상담 내용을 입력하세요. 데모에서는 더미 일지만 사용해 주세요."
                     aria-describedby="local-analysis" onChange={(event) => updateNote(event.target.value)} />
-                  <p id="local-analysis" className="privacy-note"><LockKeyhole /> 분석은 이 브라우저 안에서만 이루어지며 외부로 전송되지 않습니다.</p>
+                  <p id="local-analysis" className="privacy-note"><LockKeyhole /> 분석은 이 브라우저 안에서 이루어지며 외부 AI 서비스로 보내지 않아요. {isLive ? "데모 버전은 저장한 일지가 임시 클라우드 서버(Firestore)에 보관되니 더미 일지만 입력해 주세요." : "데모 모드에서는 일지가 이 브라우저 메모리에만 있어요."}</p>
                 </div>
                 <div className="editor-footer">
                   <button type="button" className="primary-button" disabled={!note.trim() || sending || analysis !== null} onClick={analyze}>

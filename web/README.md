@@ -23,5 +23,5 @@ npm run dev
 - `src/detect/`와 `src/lib/api/`는 `docs/tasks/04-웹.md`의 계약을 따릅니다. 웹 화면의 감지는 `src/lib/local-detect/`(복합 일지 규칙)를 씁니다.
 - **데이터 계층은 `src/lib/data-source.ts`가 고릅니다.** `NEXT_PUBLIC_FIREBASE_PROJECT_ID`가 있으면 Firestore(`src/lib/api/`)를 쓰고, 없으면 메모리용 `src/lib/demo-api.ts`를 씁니다. 데모 모드에서는 승인해도 앱으로 아무것도 전송되지 않으며, 화면 위쪽에 `데모 모드`라고 표시됩니다.
 - Firestore 연동 시 `web/.env.example`을 `web/.env.local`로 복사한 뒤 팀에서 받은 설정값 6개를 입력하고 개발 서버를 다시 실행합니다. `.env.local`은 Git에서 제외됩니다. [Next.js 환경 변수 문서](https://nextjs.org/docs/app/guides/environment-variables)
-- **상담 일지 원문과 근거 문장은 서버에 저장하지 않습니다**(`AGENTS.md` D-2, D-3). `sessions`에는 감지 결과(코드·단계·점수·표시)만 올라가고, 원문은 이 브라우저 메모리에만 있어 새로고침하면 사라집니다. 앱으로 가는 카드(`app_feed/{id}/cards`)에는 `cat`, `level`, `createdAt`, `read`만 들어갑니다. `npx tsx src/lib/api/sanitize.test.ts`로 확인합니다.
+- **저장 위치는 데모용 임시 구성입니다**(`AGENTS.md` D-13, D-22). 장비가 없어 데모 버전은 일지 원문(`note`)을 클라우드 Firestore `sessions`에 저장합니다. 실서비스에서는 기관 내 로컬 서버를 쓸 예정이며, 교체 지점은 `src/lib/api/`의 함수 계약입니다. 감지(분석)는 브라우저 안에서만 하고 외부 AI 서비스로는 보내지 않습니다. 앱으로 가는 카드(`app_feed/{id}/cards`)에는 `cat`, `level`, `createdAt`, `read`만 들어가며 원문과 내부 코드는 들어가지 않습니다. `npx tsx src/lib/api/cards.test.ts`로 확인합니다. 실제 상담 내용은 입력하지 말고 더미 일지만 사용하세요.
 - Firebase 초기화 모듈은 `src/lib/firebase.ts`에 있습니다. [Firebase 웹 SDK 초기화 문서](https://firebase.google.com/docs/web/setup)
