@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'app_shell.dart';
 import 'firebase_options.dart';
+import 'splash_screen.dart';
 import 'theme/stage_theme.dart';
 
 Future<void> main() async {
@@ -36,7 +37,7 @@ class MyApp extends StatelessWidget {
     );
 
     return MaterialApp(
-      title: '하루',
+      title: '그로미',
       debugShowCheckedModeBanner: false,
       theme: baseTheme.copyWith(
         textTheme: baseTheme.textTheme.copyWith(
@@ -45,7 +46,7 @@ class MyApp extends StatelessWidget {
           bodySmall: baseTheme.textTheme.bodySmall?.copyWith(fontSize: 16),
         ),
       ),
-      home: const AppShell(),
+      home: const SplashGate(child: AppShell()),
     );
   }
 }

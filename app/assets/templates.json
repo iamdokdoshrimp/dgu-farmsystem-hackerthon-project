@@ -47,6 +47,20 @@
     "call": "전화",
     "site": "사이트"
   },
+  "quick": {
+    "calls_label": "전화번호 보기",
+    "calls_text": "이야기할 수 있는 번호예요. 누르면 전화가 연결돼요.",
+    "calls_actions": [
+      { "label": "상담 전화 109", "tel": "109" },
+      { "label": "청소년 상담 1388", "tel": "1388" },
+      { "label": "보건복지상담 129", "tel": "129" },
+      { "label": "긴급 112", "tel": "112" }
+    ],
+    "breathe_label": "숨 고르기",
+    "breathe_text": "같이 숨을 쉬어봐요. 코로 천천히 들이마시고, 입으로 천천히 내쉬어요. 세 번만 해볼까요?",
+    "thanks_label": "고마워요",
+    "thanks_text": "나도 이야기해줘서 고마워요. 필요하면 언제든 불러줘요."
+  },
   "categories": {
     "emergency": "지금 이야기할 수 있는 곳",
     "safety": "안전을 지켜주는 곳",

@@ -67,9 +67,9 @@ class Templates {
     return v.map((e) => e is String ? e : '').toList();
   }
 
-  EmergencyTemplate get emergency {
-    final text = this.text('emergency.text');
-    final rawActions = _get('emergency.actions');
+  /// 'a.b' 경로의 전화 버튼 목록. 없거나 형식이 다르면 빈 목록.
+  List<CallAction> callActions(String path) {
+    final rawActions = _get(path);
     final actions = <CallAction>[];
     if (rawActions is List) {
       for (final a in rawActions) {
@@ -78,6 +78,12 @@ class Templates {
         }
       }
     }
+    return actions;
+  }
+
+  EmergencyTemplate get emergency {
+    final text = this.text('emergency.text');
+    final actions = callActions('emergency.actions');
     if (text.isEmpty || actions.isEmpty) return EmergencyTemplate.fallback;
     return EmergencyTemplate(text, actions);
   }
@@ -142,14 +148,16 @@ class ChatbotData {
       if (e is! Map) continue;
       String s(String k) => e[k] is String ? (e[k] as String).trim() : '';
       if (s('name').isEmpty || s('cat').isEmpty) continue;
-      out.add(Resource(
-        id: s('id'),
-        cat: s('cat'),
-        name: s('name'),
-        phone: s('phone'),
-        url: s('url'),
-        address: s('address'),
-      ));
+      out.add(
+        Resource(
+          id: s('id'),
+          cat: s('cat'),
+          name: s('name'),
+          phone: s('phone'),
+          url: s('url'),
+          address: s('address'),
+        ),
+      );
     }
     return out;
   }

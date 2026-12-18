@@ -1,11 +1,11 @@
 {
-    "name": "haru",
-    "short_name": "haru",
+    "name": "그로미",
+    "short_name": "그로미",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FFFFFF",
+    "theme_color": "#7DB9E8",
+    "description": "그로미",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

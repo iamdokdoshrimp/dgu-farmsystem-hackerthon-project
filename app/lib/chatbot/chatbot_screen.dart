@@ -31,15 +31,15 @@ enum _Sender { bot, child }
 
 class _Message {
   const _Message.text(this.sender, this.text)
-      : resource = null,
-        calls = const [];
+    : resource = null,
+      calls = const [];
   const _Message.calls(this.text, this.calls)
-      : sender = _Sender.bot,
-        resource = null;
+    : sender = _Sender.bot,
+      resource = null;
   const _Message.resource(this.resource)
-      : sender = _Sender.bot,
-        text = '',
-        calls = const [];
+    : sender = _Sender.bot,
+      text = '',
+      calls = const [];
 
   final _Sender sender;
   final String text;
@@ -104,8 +104,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     }
     _pendingNudges
       ..clear()
-      ..addAll(cats.where((c) =>
-          c != 'emergency' && _t.text('nudge.$c').isNotEmpty));
+      ..addAll(
+        cats.where((c) => c != 'emergency' && _t.text('nudge.$c').isNotEmpty),
+      );
     _nextNudgeOrMenu();
   }
 
@@ -130,7 +131,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     ]);
   }
 
-  /// 메인 버튼 3개 (오늘 기분 / 도움받을 곳 / 지금 힘들어요).
+  /// 메인 버튼. 한 줄에 놓고 좌우로 밀어서 본다.
+  /// 앞 3개(오늘 기분 / 도움받을 곳 / 지금 힘들어요)에 이어
+  /// 분야별 도움 4개, 전화번호 보기, 숨 고르기, 고마워요를 붙인다.
   /// 버튼 문구는 JSON 에서, 동작은 순서로 정한다.
   void _showMainMenu([String path = 'greeting.buttons']) {
     _pendingNudges.clear();
@@ -144,10 +147,58 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
         _showMainMenu();
       },
     ];
-    _setChoices([
+    final choices = <_Choice>[
       for (var i = 0; i < labels.length && i < actions.length; i++)
         _Choice(labels[i], () => actions[i](labels[i])),
-    ]);
+    ];
+
+    // 분야별 도움: 도움받을 곳 메뉴를 거치지 않고 바로 연다.
+    final helpLabels = _t.list('help_menu.buttons');
+    for (var i = 0; i < helpLabels.length && i < helpMenuCats.length; i++) {
+      choices.add(
+        _Choice(helpLabels[i], () {
+          _child(helpLabels[i]);
+          _showResources(helpMenuCats[i]);
+          _showMainMenu();
+        }),
+      );
+    }
+
+    final callsLabel = _t.text('quick.calls_label');
+    final callActions = _t.callActions('quick.calls_actions');
+    if (callsLabel.isNotEmpty && callActions.isNotEmpty) {
+      choices.add(
+        _Choice(callsLabel, () {
+          _child(callsLabel);
+          _add(_Message.calls(_t.text('quick.calls_text'), callActions));
+          _showMainMenu();
+        }),
+      );
+    }
+
+    final breatheLabel = _t.text('quick.breathe_label');
+    if (breatheLabel.isNotEmpty) {
+      choices.add(
+        _Choice(breatheLabel, () {
+          _child(breatheLabel);
+          _bot(_t.text('quick.breathe_text'));
+          _showMainMenu();
+        }),
+      );
+    }
+
+    final thanksLabel = _t.text('quick.thanks_label');
+    if (thanksLabel.isNotEmpty) {
+      choices.add(
+        _Choice(thanksLabel, () {
+          _child(thanksLabel);
+          _bot(_t.text('quick.thanks_text'));
+          _showMainMenu();
+        }),
+      );
+    }
+
+    _setChoices(choices);
   }
 
   // 2) 오늘 기분 말하기
@@ -217,7 +268,9 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
   }
 
   void _setChoices(List<_Choice> choices) {
-    setState(() => _choices = choices.where((c) => c.label.isNotEmpty).toList());
+    setState(
+      () => _choices = choices.where((c) => c.label.isNotEmpty).toList(),
+    );
     _scrollToEnd();
   }
 
@@ -289,12 +342,16 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                 theme.characterAsset,
                 width: 40,
                 height: 40,
-                errorBuilder: (_, _, _) => const SizedBox(width: 40, height: 40),
+                errorBuilder: (_, _, _) =>
+                    const SizedBox(width: 40, height: 40),
               ),
               const SizedBox(width: 10),
               Text(
                 _characterName,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               if (data != null) ...[
                 const SizedBox(width: 8),
@@ -320,10 +377,11 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
                         controller: _scroll,
                         padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
                         itemCount: _messages.length,
-                        itemBuilder: (context, i) => _buildMessage(_messages[i]),
+                        itemBuilder: (context, i) =>
+                            _buildMessage(_messages[i]),
                       ),
                     ),
-                    if (_choices.isNotEmpty) _buildChoices(),
+                    if (_choices.isNotEmpty) _buildChoices(theme),
                   ],
                 ),
               ),
@@ -413,10 +471,12 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
             children: [
               if (r.phone.isNotEmpty)
                 FilledButton.tonalIcon(
-                  onPressed: () => _open(Uri(
-                    scheme: 'tel',
-                    path: r.phone.replaceAll(RegExp(r'[^0-9+]'), ''),
-                  )),
+                  onPressed: () => _open(
+                    Uri(
+                      scheme: 'tel',
+                      path: r.phone.replaceAll(RegExp(r'[^0-9+]'), ''),
+                    ),
+                  ),
                   icon: const Icon(Icons.call),
                   label: Text('${_t.text('resources.call')} ${r.phone}'),
                 ),
@@ -433,39 +493,48 @@ class _ChatbotScreenState extends State<ChatbotScreen> {
     );
   }
 
-  Widget _buildChoices() {
+  /// 아래 빠른 답변 줄. 한 줄에 놓고 좌우로 밀어서 본다.
+  /// 배경은 대화 영역과 같은 색으로 둬서 혼자 흰 띠로 보이지 않게 한다.
+  Widget _buildChoices(StageTheme theme) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
       width: double.infinity,
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-      child: Wrap(
-        spacing: 10,
-        runSpacing: 10,
-        children: [
-          for (final c in _choices)
-            ActionChip(
-              label: Text(
-                c.label,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: scheme.primary,
+      color: theme.soft,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        // 위아래 여백은 칩 그림자가 잘리지 않게 둔다.
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+        child: Row(
+          children: [
+            for (var i = 0; i < _choices.length; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              ActionChip(
+                label: Text(
+                  _choices[i].label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: scheme.primary,
+                  ),
                 ),
+                backgroundColor: Colors.white,
+                side: BorderSide.none,
+                elevation: 3,
+                pressElevation: 1,
+                shadowColor: scheme.primary.withValues(alpha: 0.4),
+                surfaceTintColor: Colors.transparent,
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                onPressed: _choices[i].onTap,
               ),
-              backgroundColor: Colors.white,
-              side: BorderSide.none,
-              elevation: 3,
-              pressElevation: 1,
-              shadowColor: scheme.primary.withValues(alpha: 0.4),
-              surfaceTintColor: Colors.transparent,
-              shape: const StadiumBorder(),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              onPressed: c.onTap,
-            ),
-        ],
+            ],
+          ],
+        ),
       ),
     );
   }
-
 }

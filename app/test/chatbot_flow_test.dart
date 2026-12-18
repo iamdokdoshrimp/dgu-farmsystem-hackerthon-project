@@ -112,6 +112,7 @@ void main() {
 
     testWidgets('"지금 힘들어요" 버튼도 긴급 안내를 보여준다', (tester) async {
       await _pump(tester, []);
+      await tester.ensureVisible(find.text('지금 힘들어요'));
       await tester.tap(find.text('지금 힘들어요'));
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
       expect(find.text('상담 전화 109'), findsOneWidget);
@@ -142,6 +143,7 @@ void main() {
       await _pump(tester, []);
       await tester.tap(find.text('도움받을 곳 찾기'));
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
+      await tester.ensureVisible(find.text('학교 생활 도움'));
       await tester.tap(find.text('학교 생활 도움'));
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
       expect(find.textContaining('(테스트) 학교 생활'), findsWidgets);
@@ -158,8 +160,10 @@ void main() {
       }
       await tester.tap(find.text('도움받을 곳 찾기'));
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
+      await tester.ensureVisible(find.text('안전을 지켜주는 곳'));
       await tester.tap(find.text('안전을 지켜주는 곳'));
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
+      await tester.ensureVisible(find.text('지금 힘들어요'));
       await tester.tap(find.text('지금 힘들어요'));
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
       for (final w in ['학대', '자살', '폭력', '피해', '자해']) {

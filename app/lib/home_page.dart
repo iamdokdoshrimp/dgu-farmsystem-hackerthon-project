@@ -301,7 +301,7 @@ class _HomePageState extends State<HomePage> {
             Transform.translate(
               offset: const Offset(0, -48),
               child: Padding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, inset.bottom + 96),
+                padding: EdgeInsets.fromLTRB(16, 0, 16, inset.bottom + 84),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[

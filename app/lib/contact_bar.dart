@@ -18,22 +18,21 @@ class ContactBar extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: scheme.surface,
-            borderRadius: BorderRadius.circular(36),
-            border: Border.all(color: scheme.outlineVariant, width: 0.8),
+            borderRadius: BorderRadius.circular(30),
             boxShadow: <BoxShadow>[
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.16),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
+                blurRadius: 20,
+                offset: const Offset(0, 6),
               ),
             ],
           ),
           child: Padding(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(5),
             // 타일 높이를 맞춘다(내용이 많은 타일 기준). 바 자체는 내용만큼만 차지한다.
             child: IntrinsicHeight(
               child: Row(
@@ -75,20 +74,21 @@ class _ContactTile extends StatelessWidget {
       label: '${item.label} ${item.sub ?? ''}'.trim(),
       child: Material(
         color: style.bg,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(24),
         child: InkWell(
-          borderRadius: BorderRadius.circular(28),
+          borderRadius: BorderRadius.circular(24),
           onTap: onTap,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 60),
+            constraints: const BoxConstraints(minHeight: 48),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+              padding: const EdgeInsets.fromLTRB(6, 6, 6, 6),
+              // 아래 설명 글(sub)은 화면에 그리지 않는다. 스크린리더용 label 에는 그대로 남는다.
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  Icon(style.icon, color: style.fg, size: 20),
-                  const SizedBox(height: 4),
+                  Icon(style.icon, color: style.fg, size: 18),
+                  const SizedBox(height: 2),
                   // 좁은 타일에서 글자가 어색하게 줄바꿈되지 않게, 한 줄로 두고 필요하면 줄여서 맞춘다.
                   FittedBox(
                     fit: BoxFit.scaleDown,
@@ -97,22 +97,12 @@ class _ContactTile extends StatelessWidget {
                       maxLines: 1,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: 13,
                         fontWeight: FontWeight.w700,
                         color: style.fg,
                       ),
                     ),
                   ),
-                  if (item.sub != null && item.sub!.isNotEmpty)
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        item.sub!,
-                        maxLines: 1,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 12, color: style.fg),
-                      ),
-                    ),
                 ],
               ),
             ),

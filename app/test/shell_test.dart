@@ -108,7 +108,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 300)); // 홈이 만들어진 뒤 가짜 피드의 첫 값을 받는다
       expect(find.text('오늘 기분은 어때요?'), findsOneWidget);
-      expect(find.text('위험해요'), findsOneWidget);
+      expect(find.text('112'), findsOneWidget);
       await _drain(tester);
     });
   });
@@ -116,7 +116,7 @@ void main() {
   group('하단 바', () {
     testWidgets('112 를 누르면 전화하기 시트가 열리고 위기 알림은 가지 않는다', (tester) async {
       final report = await _pumpShell(tester, persona: 'friendly', age: 'highElem');
-      await tester.tap(find.text('위험해요'));
+      await tester.tap(find.text('112'));
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
       expect(find.text('112 경찰'), findsOneWidget);
       expect(find.text('전화하기'), findsOneWidget);
@@ -127,7 +127,7 @@ void main() {
 
     testWidgets('1388 시트에는 전화·문자·카카오톡이 모두 있다', (tester) async {
       await _pumpShell(tester, persona: 'friendly', age: 'highElem');
-      await tester.tap(find.text('고민 있어요'));
+      await tester.tap(find.text('1388'));
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
       expect(find.text('전화하기'), findsOneWidget);
       expect(find.text('문자 보내기'), findsOneWidget);
@@ -140,7 +140,7 @@ void main() {
 
     testWidgets('6살 이하에게는 1388 과 더 보기가 보이지 않는다', (tester) async {
       await _pumpShell(tester, persona: 'cheerful', age: 'preschool');
-      expect(find.text('무서울 때'), findsOneWidget);
+      expect(find.text('112'), findsOneWidget);
       expect(find.textContaining('1388'), findsNothing);
       expect(find.text('더 보기'), findsNothing);
       await _drain(tester);
@@ -163,7 +163,8 @@ void main() {
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
       expect(find.text('상담 지원'), findsOneWidget);
       expect(find.text('나랑 이야기할래?'), findsOneWidget);
-      expect(find.text('129 보건복지상담센터'), findsOneWidget);
+      expect(find.text('129'), findsOneWidget);
+      expect(find.text('보건복지상담센터'), findsOneWidget);
       expect(find.textContaining('1388'), findsNothing); // 9살 미만
       expect(find.text('내 나이대 바꾸기'), findsOneWidget);
       final texts = tester.widgetList<Text>(find.byType(Text)).map((t) => t.data ?? '').join(' ');
