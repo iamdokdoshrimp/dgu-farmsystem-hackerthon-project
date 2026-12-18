@@ -1,47 +1,92 @@
 [
   {
-    "id": "r001",
+    "id": "t001",
     "cat": "emergency",
-    "name": "(샘플) 지금 연결 안내",
-    "phone": "000-0000-0000",
+    "name": "(테스트) 마음 상담 전화 109",
+    "phone": "109",
     "url": "",
     "address": "",
-    "source": "샘플"
+    "source": "테스트 데이터(전화번호·주소 미확인)"
   },
   {
-    "id": "r002",
+    "id": "t002",
+    "cat": "emergency",
+    "name": "(테스트) 긴급 전화 112",
+    "phone": "112",
+    "url": "",
+    "address": "",
+    "source": "테스트 데이터(전화번호·주소 미확인)"
+  },
+  {
+    "id": "t010",
     "cat": "safety",
-    "name": "(샘플) 안전 지원 센터",
-    "phone": "000-0000-0000",
+    "name": "(테스트) 안전 상담 전화 117",
+    "phone": "117",
     "url": "",
     "address": "",
-    "source": "샘플"
+    "source": "테스트 데이터(전화번호·주소 미확인)"
   },
   {
-    "id": "r003",
+    "id": "t011",
+    "cat": "safety",
+    "name": "(테스트) 아이 안전 도움 누리집",
+    "phone": "",
+    "url": "https://www.safe182.go.kr",
+    "address": "",
+    "source": "테스트 데이터(전화번호·주소 미확인)"
+  },
+  {
+    "id": "t020",
     "cat": "mind",
-    "name": "(샘플) 마음 돌봄 안내",
-    "phone": "000-0000-0000",
-    "url": "",
+    "name": "(테스트) 청소년 상담 전화 1388",
+    "phone": "1388",
+    "url": "https://www.kyci.or.kr",
     "address": "",
-    "source": "샘플"
+    "source": "테스트 데이터(전화번호·주소 미확인)"
   },
   {
-    "id": "r004",
+    "id": "t021",
+    "cat": "mind",
+    "name": "(테스트) 마음 위기 상담 전화",
+    "phone": "1577-0199",
+    "url": "",
+    "address": "",
+    "source": "테스트 데이터(전화번호·주소 미확인)"
+  },
+  {
+    "id": "t030",
     "cat": "school",
-    "name": "(샘플) 학교 생활 도움 창구",
-    "phone": "000-0000-0000",
+    "name": "(테스트) 학교 생활 상담 센터",
+    "phone": "1388",
     "url": "",
-    "address": "",
-    "source": "샘플"
+    "address": "서울특별시 (테스트 주소)",
+    "source": "테스트 데이터(전화번호·주소 미확인)"
   },
   {
-    "id": "r005",
-    "cat": "life",
-    "name": "(샘플) 생활 지원 안내",
-    "phone": "000-0000-0000",
-    "url": "",
+    "id": "t031",
+    "cat": "school",
+    "name": "(테스트) 학교 생활 도움 누리집",
+    "phone": "",
+    "url": "https://www.kyci.or.kr",
     "address": "",
-    "source": "샘플"
+    "source": "테스트 데이터(전화번호·주소 미확인)"
+  },
+  {
+    "id": "t040",
+    "cat": "life",
+    "name": "(테스트) 복지 상담 전화 129",
+    "phone": "129",
+    "url": "https://www.bokjiro.go.kr",
+    "address": "",
+    "source": "테스트 데이터(전화번호·주소 미확인)"
+  },
+  {
+    "id": "t041",
+    "cat": "life",
+    "name": "(테스트) 생활 지원 안내 센터",
+    "phone": "",
+    "url": "",
+    "address": "서울특별시 (테스트 주소)",
+    "source": "테스트 데이터(전화번호·주소 미확인)"
   }
 ]

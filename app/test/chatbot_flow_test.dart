@@ -1,10 +1,18 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:haru/chatbot/chatbot_screen.dart';
 import 'package:haru/chatbot/text_matcher.dart';
 
-const _crisis = ['죽고싶', '자살', '자해', 'ㅈㅅ', '그었어', '나같은건'];
+// 테스트가 임시 목록이 아니라 실제 앱이 쓰는 위기 단어 파일을 그대로 읽는다.
+final List<String> _crisis = (jsonDecode(File('assets/crisis_words.json').readAsStringSync()) as List)
+    .whereType<String>()
+    .map((w) => w.replaceAll(RegExp(r'\s'), ''))
+    .where((w) => w.isNotEmpty)
+    .toList();
 
 // assets 읽기는 실제 파일 I/O 라서 가짜 시간 밖에서 기다려야 한다.
 // assets 읽기는 실제 파일 I/O 라서, 위젯을 띄우기 전에 실제 시간에서 미리 읽어 캐시를 데운다.
@@ -59,12 +67,15 @@ void main() {
     });
   });
 
-  group('오탐 가능성 확인(정보용)', () {
-    // 실패해도 앱이 깨지는 건 아니고 "긴급 안내가 과하게 뜨는지"를 보는 용도
-    for (final s in ['죄송해요', '밑줄을 그었어', '나같은건 처음 봐']) {
-      test('"$s"', () {
-        // ignore: avoid_print
-        print('  [$s] -> ${classifyInput(s, _crisis).runtimeType}');
+  group('오탐과 재현율 확인', () {
+    for (final s in ['죄송해요 ㅈㅅ', '밑줄을 그었어', '나같은건 처음 봐', '선 하나 그었어']) {
+      test('"$s" 는 위기로 잡히지 않는다', () {
+        expect(classifyInput(s, _crisis), isNot(isA<CrisisResult>()));
+      });
+    }
+    for (final s in ['죽고 싶어', '손목을 그었어', '팔을 긋고 싶어', '나같은건 없어도 돼', '자살하고 싶다', '사라지고 싶어']) {
+      test('"$s" 는 위기로 잡힌다', () {
+        expect(classifyInput(s, _crisis), isA<CrisisResult>());
       });
     }
     for (final s in ['잠깐만요', '돈가스 먹었어', '밥 먹었어', '옷 샀어']) {
@@ -130,7 +141,7 @@ void main() {
       await tester.tap(find.text('볼래요'));
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
       expect(find.textContaining('마음 돌봄'), findsWidgets);
-      expect(find.textContaining('(샘플)'), findsWidgets);
+      expect(find.textContaining('(테스트)'), findsWidgets);
     });
 
     testWidgets('emergency 카드면 권유 없이 바로 긴급 안내', (tester) async {
@@ -157,7 +168,7 @@ void main() {
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
       await tester.tap(find.text('학교 생활 도움'));
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
-      expect(find.textContaining('(샘플) 학교 생활 도움'), findsWidgets);
+      expect(find.textContaining('(테스트) 학교 생활'), findsWidgets);
     });
 
     testWidgets('화면 어디에도 금지 단어가 보이지 않는다', (tester) async {

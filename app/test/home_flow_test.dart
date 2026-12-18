@@ -18,9 +18,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.text('마음 돌봄'));
     await tester.pumpAndSettle(const Duration(milliseconds: 300));
-    expect(find.text('(샘플) 마음 돌봄 안내'), findsOneWidget);
-    expect(find.text('전화'), findsOneWidget);
-    expect(find.text('(샘플) 학교 생활 도움 창구'), findsNothing); // 다른 카테고리는 안 나온다
+    expect(find.text('(테스트) 청소년 상담 전화 1388'), findsOneWidget);
+    expect(find.text('전화'), findsWidgets);
+    expect(find.text('(테스트) 학교 생활 상담 센터'), findsNothing); // 다른 카테고리는 안 나온다
     await tester.pump(const Duration(seconds: 9)); // 가짜 피드 타이머 정리
   });
 

@@ -75,14 +75,14 @@ void main() {
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
       expect(find.text('마음 상담 전화 109'), findsOneWidget);
       expect(find.text('긴급 전화 112'), findsOneWidget);
-      expect(find.text('(샘플) 지금 연결 안내'), findsNothing);
+      expect(find.text('(테스트) 마음 상담 전화 109'), findsNothing);
     });
 
     testWidgets('일반 카드는 여전히 기관 목록으로 이동한다', (tester) async {
       await _pumpHome(tester, <FeedCard>[_card('1', 'life', 2, DateTime(2026, 12, 18, 9))]);
       await tester.tap(find.text('생활 지원'));
       await tester.pumpAndSettle(const Duration(milliseconds: 300));
-      expect(find.text('(샘플) 생활 지원 안내'), findsOneWidget);
+      expect(find.text('(테스트) 복지 상담 전화 129'), findsOneWidget);
     });
   });
 
