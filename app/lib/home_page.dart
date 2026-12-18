@@ -1,23 +1,27 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'chatbot/chatbot_screen.dart';
 import 'data/feed_repository.dart';
+import 'disguise_page.dart';
+import 'emergency_sheet.dart';
 import 'models/categories.dart';
 import 'models/feed_card.dart';
+import 'models/feed_merge.dart';
 import 'resources_page.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.repository});
+
+  final FeedRepository? repository;
 
   @override
   State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
-  final FeedRepository _feedRepository = createFeedRepository();
+  late final FeedRepository _feedRepository;
   final List<String> _cats = <String>[];
 
   StreamSubscription<List<FeedCard>>? _feedSubscription;
@@ -27,6 +31,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    _feedRepository = widget.repository ?? createFeedRepository();
     _feedSubscription = _feedRepository.watch().listen(
       (List<FeedCard> cards) {
         if (!mounted) {
@@ -67,82 +72,6 @@ class _HomePageState extends State<HomePage> {
     return catSet.toList();
   }
 
-  Future<void> _launchCall(String number) async {
-    try {
-      final Uri uri = Uri(scheme: 'tel', path: number);
-      final bool launched = await launchUrl(uri);
-      if (!mounted) {
-        return;
-      }
-      if (!launched) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('전화를 열 수 없어요')),
-        );
-      }
-    } catch (error, stackTrace) {
-      debugPrint('launch call error: $error');
-      debugPrint('$stackTrace');
-      if (!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('전화를 열 수 없어요')),
-      );
-    }
-  }
-
-  void _openQuickHelpSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (BuildContext sheetContext) {
-        final TextTheme textTheme = Theme.of(sheetContext).textTheme;
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(
-                '지금 바로 이야기할 수 있는 곳이 있어요',
-                style: textTheme.titleLarge,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () async {
-                    Navigator.of(sheetContext).pop();
-                    await _launchCall('109');
-                  },
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(60),
-                  ),
-                  child: const Text('마음 상담 전화 109'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.tonal(
-                  onPressed: () async {
-                    Navigator.of(sheetContext).pop();
-                    await _launchCall('112');
-                  },
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(60),
-                  ),
-                  child: const Text('긴급 전화 112'),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   String _formatDateTime(DateTime dateTime) {
     final String month = '${dateTime.month}';
     final String day = '${dateTime.day}';
@@ -173,7 +102,9 @@ class _HomePageState extends State<HomePage> {
       );
     }
 
-    if (_cards.isEmpty) {
+    final List<FeedCard> mergedCards = mergeByCategory(_cards);
+
+    if (mergedCards.isEmpty) {
       return const Center(
         child: Text(
           '아직 새로운 소식이 없어요',
@@ -183,16 +114,21 @@ class _HomePageState extends State<HomePage> {
     }
 
     return ListView.separated(
-      itemCount: _cards.length,
+      itemCount: mergedCards.length,
       separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (BuildContext context, int index) {
-        final FeedCard card = _cards[index];
+        final FeedCard card = mergedCards[index];
         return Material(
           color: Theme.of(context).colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(14),
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: () {
+              if (card.cat == 'emergency') {
+                showEmergencySheet(context);
+                return;
+              }
+
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => ResourcesPage(cat: card.cat),
@@ -223,6 +159,13 @@ class _HomePageState extends State<HomePage> {
                             catLabel(card.cat),
                             style: textTheme.titleMedium,
                           ),
+                          if (card.count >= 2) ...<Widget>[
+                            const SizedBox(height: 4),
+                            Text(
+                              '소식 ${card.count}개',
+                              style: textTheme.labelSmall,
+                            ),
+                          ],
                           if (card.createdAt != null) ...<Widget>[
                             const SizedBox(height: 6),
                             Text(
@@ -248,6 +191,20 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('하루'),
+        actions: <Widget>[
+          IconButton(
+            onPressed: () {
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute<void>(
+                  builder: (_) => const DisguisePage(),
+                ),
+                (Route<dynamic> route) => false,
+              );
+            },
+            icon: const Icon(Icons.wb_sunny_outlined),
+            tooltip: '날씨',
+          ),
+        ],
       ),
       body: Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
@@ -282,7 +239,9 @@ class _HomePageState extends State<HomePage> {
         child: SizedBox(
           width: double.infinity,
           child: FilledButton(
-            onPressed: _openQuickHelpSheet,
+            onPressed: () {
+              showEmergencySheet(context);
+            },
             style: FilledButton.styleFrom(
               minimumSize: const Size.fromHeight(60),
               backgroundColor: const Color(0xFFFF8A65),

@@ -6,12 +6,14 @@ class FeedCard {
     required this.cat,
     required this.level,
     required this.createdAt,
+    this.count = 1,
   });
 
   final String id;
   final String cat;
   final int level;
   final DateTime? createdAt;
+  final int count;
 
   factory FeedCard.fromMap(String id, Map<String, dynamic> data) {
     final dynamic catRaw = data['cat'];
@@ -26,9 +28,8 @@ class FeedCard {
     }
 
     final dynamic createdAtRaw = data['createdAt'];
-    final DateTime? createdAt = createdAtRaw is Timestamp
-        ? createdAtRaw.toDate()
-        : null;
+    final DateTime? createdAt =
+        createdAtRaw is Timestamp ? createdAtRaw.toDate() : null;
 
     return FeedCard(
       id: id,
