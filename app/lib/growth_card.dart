@@ -32,6 +32,12 @@ class _GrowthCardState extends State<GrowthCard> {
   double _prevWaterRatio = 0;
   double _prevSunRatio = 0;
 
+  bool get _demoToolsEnabled =>
+      const bool.fromEnvironment('DEMO_TOOLS') && _repository is GrowthActions;
+
+  GrowthActions? get _growthActions =>
+      _repository is GrowthActions ? _repository as GrowthActions : null;
+
   @override
   void initState() {
     super.initState();
@@ -134,6 +140,101 @@ class _GrowthCardState extends State<GrowthCard> {
     });
   }
 
+  Future<void> _openDemoTools() async {
+    if (!_demoToolsEnabled) {
+      return;
+    }
+    final GrowthActions? actions = _growthActions;
+    if (actions == null) {
+      return;
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (BuildContext sheetContext) {
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const SizedBox(height: 8),
+                const Text(
+                  '데모 도구',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 8),
+                ListTile(
+                  title: const Text('상담 참여 (물방울 +1)'),
+                  onTap: () async {
+                    Navigator.of(sheetContext).pop();
+                    await actions.recordCounseling();
+                  },
+                ),
+                ListTile(
+                  title: const Text('목표 진전 (물방울 +1)'),
+                  onTap: () async {
+                    Navigator.of(sheetContext).pop();
+                    await actions.recordProgress();
+                  },
+                ),
+                ListTile(
+                  title: const Text('목표 달성 (물방울 +2, 나비 +1)'),
+                  onTap: () async {
+                    Navigator.of(sheetContext).pop();
+                    await actions.recordGoalAchieved();
+                  },
+                ),
+                ListTile(
+                  title: const Text('프로그램 완료 (햇살 +1)'),
+                  onTap: () async {
+                    Navigator.of(sheetContext).pop();
+                    final int granted = await actions.earnSun(1);
+                    if (!mounted) {
+                      return;
+                    }
+                    if (granted == 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('오늘 받을 수 있는 햇살은 모두 받았어. 내일 또 만나자!'),
+                        ),
+                      );
+                    }
+                  },
+                ),
+                ListTile(
+                  title: const Text('하고 싶은 말 카드 (햇살 +1)'),
+                  onTap: () async {
+                    Navigator.of(sheetContext).pop();
+                    final int granted = await actions.earnSun(1);
+                    if (!mounted) {
+                      return;
+                    }
+                    if (granted == 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('오늘 받을 수 있는 햇살은 모두 받았어. 내일 또 만나자!'),
+                        ),
+                      );
+                    }
+                  },
+                ),
+                ListTile(
+                  title: const Text('처음부터 다시 (데모 초기화)'),
+                  onTap: () async {
+                    Navigator.of(sheetContext).pop();
+                    await actions.resetForDemo();
+                  },
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   String get _defaultBubbleText {
     switch (_state.stage) {
       case GrowthStage.seed:
@@ -149,8 +250,8 @@ class _GrowthCardState extends State<GrowthCard> {
     switch (_state.stage) {
       case GrowthStage.seed:
         return _isHappy
-            ? 'assets/characters/sprout_happy.png'
-            : 'assets/characters/sprout_smile.png';
+            ? 'assets/characters/seed_happy.png'
+            : 'assets/characters/seed_smile.png';
       case GrowthStage.sprout:
         return _isHappy
             ? 'assets/characters/sprout_happy.png'
@@ -184,11 +285,12 @@ class _GrowthCardState extends State<GrowthCard> {
   }
 
   Widget _buildCharacter() {
-    final double size = _state.stage == GrowthStage.seed ? 62 : 88;
+    const double size = 88;
     return GestureDetector(
       onTap: () {
         _setHappyFor(const Duration(milliseconds: 1500));
       },
+      onLongPress: _demoToolsEnabled ? _openDemoTools : null,
       child: SizedBox(
         width: 88,
         height: 88,
@@ -201,7 +303,9 @@ class _GrowthCardState extends State<GrowthCard> {
               return ScaleTransition(scale: animation, child: child);
             },
             child: SizedBox(
-              key: ValueKey<GrowthStage>(_state.stage),
+              key: ValueKey<String>(
+                '${_state.stage.name}-${_isHappy ? 'happy' : 'smile'}',
+              ),
               width: size,
               height: size,
               child: _safeAsset(
@@ -265,37 +369,105 @@ class _GrowthCardState extends State<GrowthCard> {
     );
   }
 
-  Widget _buildFlowerBody() {
-    final int total = _state.butterflies;
-    if (total <= 0) {
-      return const Text('꽃이 활짝 피어 있어요');
+  List<double> _hueRotationMatrix(double degrees) {
+    final double radians = degrees * math.pi / 180.0;
+    final double c = math.cos(radians);
+    final double s = math.sin(radians);
+
+    return <double>[
+      0.213 + c * 0.787 - s * 0.213,
+      0.715 - c * 0.715 - s * 0.715,
+      0.072 - c * 0.072 + s * 0.928,
+      0,
+      0,
+      0.213 - c * 0.213 + s * 0.143,
+      0.715 + c * 0.285 + s * 0.140,
+      0.072 - c * 0.072 - s * 0.283,
+      0,
+      0,
+      0.213 - c * 0.213 - s * 0.787,
+      0.715 - c * 0.715 + s * 0.715,
+      0.072 + c * 0.928 + s * 0.072,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+    ];
+  }
+
+  Widget _buildButterfly(int i) {
+    final Widget asset = _safeAsset(
+      path: 'assets/characters/butterfly.png',
+      width: 36,
+      height: 36,
+      fallbackIcon: Icons.flutter_dash,
+    );
+
+    if (i == 0) {
+      return asset;
     }
 
-    final int visibleCount = math.min(total, 12);
-    final int rest = total - visibleCount;
+    final double degrees = ((i * 47) % 360).toDouble();
+    return ColorFiltered(
+      colorFilter: ColorFilter.matrix(_hueRotationMatrix(degrees)),
+      child: asset,
+    );
+  }
 
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: <Widget>[
-        for (int i = 0; i < visibleCount; i++)
-          _safeAsset(
-            path: 'assets/characters/butterfly.png',
-            width: 36,
-            height: 36,
-            fallbackIcon: Icons.flutter_dash,
-          ),
-        if (rest > 0)
-          Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: Center(
-              child: Text(
-                '+$rest',
-                style: Theme.of(context).textTheme.titleSmall,
+  Widget _buildSunDecoration() {
+    if (_state.sun <= 30) {
+      return const SizedBox.shrink();
+    }
+
+    final int count = math.min(6, (_state.sun - 30) ~/ 5);
+    if (count <= 0) {
+      return const SizedBox.shrink();
+    }
+
+    const List<String> ornaments = <String>['🌿', '💧', '🌿', '💧', '🌿', '💧'];
+    final String line = ornaments.take(count).join(' ');
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Text(line, style: const TextStyle(fontSize: 20)),
+    );
+  }
+
+  Widget _buildFlowerBody() {
+    final int total = _state.butterflies;
+    Widget content;
+
+    if (total <= 0) {
+      content = const Text('꽃이 활짝 피어 있어요');
+    } else {
+      final int visibleCount = math.min(total, 12);
+      final int rest = total - visibleCount;
+
+      content = Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: <Widget>[
+          for (int i = 0; i < visibleCount; i++) _buildButterfly(i),
+          if (rest > 0)
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Center(
+                child: Text(
+                  '+$rest',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
               ),
             ),
-          ),
-      ],
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[content, _buildSunDecoration()],
     );
   }
 
@@ -343,10 +515,7 @@ class _GrowthCardState extends State<GrowthCard> {
                         color: scheme.surface,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(
-                        bubbleText,
-                        style: textTheme.bodyMedium,
-                      ),
+                      child: Text(bubbleText, style: textTheme.bodyMedium),
                     ),
                   ],
                 ),
@@ -354,7 +523,8 @@ class _GrowthCardState extends State<GrowthCard> {
             ],
           ),
           const SizedBox(height: 14),
-          if (_state.stage == GrowthStage.seed || _state.stage == GrowthStage.sprout) ...<Widget>[
+          if (_state.stage == GrowthStage.seed ||
+              _state.stage == GrowthStage.sprout) ...<Widget>[
             if (nextWater != null)
               _buildGaugeRow(
                 semanticsLabel: '물방울',
