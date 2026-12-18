@@ -13,3 +13,20 @@ functions/lib/
 .dart_tool/
 build/
 .DS_Store
+
+# 웹(Next.js) 빌드 산출물·캐시
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Firebase 로컬 로그·캐시
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+ui-debug.log
+firestore-debug.log
+
+# 로컬 임시 파일
+*.log
+npm-debug.log*
